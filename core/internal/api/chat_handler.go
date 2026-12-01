@@ -8,21 +8,17 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// ChatHandler atua como adaptador de protocolo RPC para o serviço de chats.
 type ChatHandler struct {
 	svc *service.ChatService
 }
 
-// NewChatHandler cria uma nova instância de ChatHandler.
 func NewChatHandler(svc *service.ChatService) (*ChatHandler, error) {
 	if svc == nil {
-		return nil, errors.New("chat_handler: serviço de chat não pode ser nulo")
+		return nil, errors.New("chat_handler: chat service must not be nil")
 	}
 	return &ChatHandler{svc: svc}, nil
 }
 
-// RegisterRoutes cadastra os 5 handlers de mensagens de Chat no Router RPC.
-// Operação idempotente e thread-safe.
 func (h *ChatHandler) RegisterRoutes(router *Router) {
 	if router == nil {
 		return

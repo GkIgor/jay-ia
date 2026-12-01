@@ -10,7 +10,6 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// ToolStore define a interface do repositório de ferramentas consumida pela camada de serviço.
 type ToolStore interface {
 	Register(tool storage.Tool) error
 	FindByID(id string) (*storage.Tool, error)
@@ -19,21 +18,19 @@ type ToolStore interface {
 	Delete(id string) error
 }
 
-// ToolService encapsula os casos de uso do catálogo de ferramentas e proteção contra sequestro de identidade (Hijack Prevention).
 type ToolService struct {
 	toolRepo  ToolStore
 	ruleRepo  SharedRuleStore
 	evaluator *permission.Evaluator
 }
 
-// NewToolService cria uma nova instância de ToolService.
 func NewToolService(
 	toolRepo ToolStore,
 	ruleRepo SharedRuleStore,
 	evaluator *permission.Evaluator,
 ) (*ToolService, error) {
 	if toolRepo == nil || ruleRepo == nil || evaluator == nil {
-		return nil, errors.New("tool_service: dependências nulas não são permitidas")
+		return nil, errors.New("tool_service: dependencies must not be nil")
 	}
 	return &ToolService{
 		toolRepo:  toolRepo,
@@ -42,7 +39,6 @@ func NewToolService(
 	}, nil
 }
 
-// RegisterTool cadastra ou atualiza (Upsert idempotente) uma ferramenta no catálogo com Hijack Prevention.
 func (s *ToolService) RegisterTool(ctx context.Context, ownerRegistrationID string, req ipc.RegisterToolRequest) (*storage.Tool, error) {
 	cleanOwner := strings.TrimSpace(ownerRegistrationID)
 	cleanID := strings.TrimSpace(req.ID)
@@ -78,7 +74,6 @@ func (s *ToolService) RegisterTool(ctx context.Context, ownerRegistrationID stri
 	return s.toolRepo.FindByID(cleanID)
 }
 
-// UnregisterTool realiza a remoção física (Hard Delete) de uma ferramenta do catálogo.
 func (s *ToolService) UnregisterTool(ctx context.Context, requesterID string, toolID string) error {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanID := strings.TrimSpace(toolID)
@@ -91,7 +86,6 @@ func (s *ToolService) UnregisterTool(ctx context.Context, requesterID string, to
 		return storage.ErrNotFound
 	}
 
-	// Autorização: Proprietário da ferramenta ou privilégio ActionAdmin
 	if cleanReq != tool.RegistrationID {
 		rules, err := s.ruleRepo.ListByRegistration(tool.RegistrationID)
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -112,7 +106,6 @@ func (s *ToolService) UnregisterTool(ctx context.Context, requesterID string, to
 	return s.toolRepo.Delete(cleanID)
 }
 
-// GetTool busca o detalhe de uma ferramenta por ID. Retorna ErrNotFound em caso de não autorização (Ocultação de Segurança).
 func (s *ToolService) GetTool(ctx context.Context, requesterID string, toolID string) (*storage.Tool, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanID := strings.TrimSpace(toolID)
@@ -138,14 +131,13 @@ func (s *ToolService) GetTool(ctx context.Context, requesterID string, toolID st
 			RequestedAction: storage.ActionRead,
 		})
 		if err != nil || !allowed {
-			return nil, storage.ErrNotFound // Ocultação de Segurança
+			return nil, storage.ErrNotFound
 		}
 	}
 
 	return tool, nil
 }
 
-// ListTools lista as ferramentas disponíveis ou filtradas por proprietário, omitindo ferramentas não autorizadas.
 func (s *ToolService) ListTools(ctx context.Context, requesterID string, filterRegistrationID string) ([]*storage.Tool, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanFilter := strings.TrimSpace(filterRegistrationID)

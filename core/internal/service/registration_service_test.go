@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -74,7 +75,6 @@ func TestRegistrationService_RegisterClient(t *testing.T) {
 		t.Errorf("dados incorretos no registro: %+v", reg)
 	}
 
-	// Idempotência no re-registro
 	regUpdated, err := svc.RegisterClient(ctx, "client_a", `{"version":"1.1"}`)
 	if err != nil {
 		t.Fatalf("falha no re-registro idempotente: %v", err)
@@ -90,12 +90,10 @@ func TestRegistrationService_UnregisterClient(t *testing.T) {
 
 	_, _ = svc.RegisterClient(ctx, "client_a", "")
 
-	// Cliente A se desregistra
 	if err := svc.UnregisterClient(ctx, "client_a", "client_a"); err != nil {
 		t.Fatalf("falha ao desregistrar próprio cliente: %v", err)
 	}
 
-	// Verifica se foi removido
 	_, err := svc.GetRegistration(ctx, "client_a", "client_a")
 	if err == nil {
 		t.Errorf("esperava erro ao buscar cliente removido")
@@ -109,7 +107,6 @@ func TestRegistrationService_UnregisterClient_Forbidden(t *testing.T) {
 	_, _ = svc.RegisterClient(ctx, "client_a", "")
 	_, _ = svc.RegisterClient(ctx, "client_b", "")
 
-	// Cliente B tenta desregistrar Cliente A sem permissão de admin
 	err := svc.UnregisterClient(ctx, "client_b", "client_a")
 	if err == nil {
 		t.Fatalf("esperava erro de autorização ao tentar desregistrar outro cliente")
@@ -123,13 +120,11 @@ func TestRegistrationService_GetRegistration_SecurityHiding(t *testing.T) {
 	_, _ = svc.RegisterClient(ctx, "client_owner", "")
 	_, _ = svc.RegisterClient(ctx, "client_other", "")
 
-	// Consulta pelo próprio dono
 	reg, err := svc.GetRegistration(ctx, "client_owner", "client_owner")
 	if err != nil || reg.ID != "client_owner" {
 		t.Fatalf("dono deveria conseguir consultar o próprio registro")
 	}
 
-	// Consulta por outro cliente sem permissão -> deve retornar ErrNotFound por segurança
 	_, err = svc.GetRegistration(ctx, "client_other", "client_owner")
 	if err == nil || err != storage.ErrNotFound {
 		t.Fatalf("esperava ErrNotFound para ocultação de segurança, obteve: %v", err)
@@ -143,7 +138,7 @@ func TestRegistrationService_UpdateSharedRules(t *testing.T) {
 	_, _ = svc.RegisterClient(ctx, "owner_1", "")
 
 	rulesPayload := []ipc.SharedRulePayload{
-		{TargetScope: 0, Pattern: "owner_", MatchType: 2, AllowedActions: 15}, // MatchPrefix (2) com prefixo "owner_"
+		{TargetScope: 0, Pattern: "owner_", MatchType: 2, AllowedActions: 15},
 	}
 
 	count, err := svc.UpdateSharedRules(ctx, "owner_1", rulesPayload)
@@ -154,10 +149,16 @@ func TestRegistrationService_UpdateSharedRules(t *testing.T) {
 		t.Errorf("esperava 1 regra aplicada, obteve %d", count)
 	}
 
-	// Consulta como outro cliente que busca o recurso owner_1 (cujo ID possui o prefixo owner_)
 	_, _ = svc.RegisterClient(ctx, "client_2", "")
 	reg, err := svc.GetRegistration(ctx, "client_2", "owner_1")
 	if err != nil || reg.ID != "owner_1" {
 		t.Fatalf("client_2 deveria conseguir ler owner_1 graças à regra compartilhada: %v", err)
+	}
+
+	if count, err := svc.UpdateSharedRules(ctx, "owner_1", nil); err != nil || count != 0 {
+		t.Fatalf("limpando regras pelo serviço: count=%d, erro=%v", count, err)
+	}
+	if _, err := svc.GetRegistration(ctx, "client_2", "owner_1"); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("acesso após limpar regras: %v", err)
 	}
 }

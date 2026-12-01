@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// ChatStatus representa os estados possíveis do ciclo de vida de um Chat.
 type ChatStatus int
 
 const (
@@ -17,7 +16,6 @@ const (
 	ChatDeleted  ChatStatus = 3
 )
 
-// ChatFilter representa as opções de filtragem para listagem de chats por proprietário.
 type ChatFilter int
 
 const (
@@ -25,8 +23,6 @@ const (
 	ChatFilterIncludeArchived ChatFilter = 1
 )
 
-// Chat representa um container de conversa no Jay Core.
-// Persiste na tabela `chats`.
 type Chat struct {
 	ID                  string
 	OwnerRegistrationID string
@@ -37,13 +33,10 @@ type Chat struct {
 	UpdatedAt           string
 }
 
-// ChatRepository implementa as operações de persistência sobre a tabela `chats`.
 type ChatRepository struct {
 	db *sql.DB
 }
 
-// NewChatRepository instancia o repositório de chats.
-// Retorna ErrNilDatabase se db for nil.
 func NewChatRepository(db *sql.DB) (*ChatRepository, error) {
 	if db == nil {
 		return nil, ErrNilDatabase
@@ -51,8 +44,6 @@ func NewChatRepository(db *sql.DB) (*ChatRepository, error) {
 	return &ChatRepository{db: db}, nil
 }
 
-// Create insere um novo Chat no banco de dados.
-// Retorna ErrInvalidArgument se ID ou OwnerRegistrationID forem vazios, ou se o status inicial for ChatDeleted.
 func (r *ChatRepository) Create(chat Chat) error {
 	if strings.TrimSpace(chat.ID) == "" || strings.TrimSpace(chat.OwnerRegistrationID) == "" {
 		return ErrInvalidArgument
@@ -75,8 +66,6 @@ func (r *ChatRepository) Create(chat Chat) error {
 	return nil
 }
 
-// FindByID busca um Chat ativo ou arquivado pelo seu ID.
-// Retorna ErrNotFound se o chat não existir ou estiver com Soft Delete (status = ChatDeleted).
 func (r *ChatRepository) FindByID(id string) (*Chat, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, ErrInvalidArgument
@@ -91,14 +80,12 @@ func (r *ChatRepository) FindByID(id string) (*Chat, error) {
 		if err == sql.ErrNoRows {
 			return nil, ErrNotFound
 		}
-		return nil, fmt.Errorf("storage: falha ao buscar chat %s: %w", id, err)
+		return nil, fmt.Errorf("storage: failed to find chat %s: %w", id, err)
 	}
 
 	return &chat, nil
 }
 
-// ListByOwner retorna a lista de chats pertencentes a uma identidade lógica registrada,
-// ordenados por updated_at DESC, created_at DESC. Chats com status ChatDeleted nunca são retornados.
 func (r *ChatRepository) ListByOwner(ownerRegistrationID string, filter ChatFilter) ([]*Chat, error) {
 	if strings.TrimSpace(ownerRegistrationID) == "" {
 		return nil, ErrInvalidArgument
@@ -114,7 +101,7 @@ func (r *ChatRepository) ListByOwner(ownerRegistrationID string, filter ChatFilt
 
 	rows, err := r.db.Query(query, ownerRegistrationID)
 	if err != nil {
-		return nil, fmt.Errorf("storage: falha ao listar chats do proprietário %s: %w", ownerRegistrationID, err)
+		return nil, fmt.Errorf("storage: failed to list chats owned by %s: %w", ownerRegistrationID, err)
 	}
 	defer rows.Close()
 
@@ -122,21 +109,18 @@ func (r *ChatRepository) ListByOwner(ownerRegistrationID string, filter ChatFilt
 	for rows.Next() {
 		var chat Chat
 		if err := rows.Scan(&chat.ID, &chat.OwnerRegistrationID, &chat.Title, &chat.Status, &chat.MetadataJSON, &chat.CreatedAt, &chat.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("storage: falha ao ler linha de chat: %w", err)
+			return nil, fmt.Errorf("storage: failed to scan chat row: %w", err)
 		}
 		chats = append(chats, &chat)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("storage: erro durante iteração de chats: %w", err)
+		return nil, fmt.Errorf("storage: failed to iterate over chat rows: %w", err)
 	}
 
 	return chats, nil
 }
 
-// Update atualiza title, status e metadata_json de um chat existente.
-// Proíbe a transição para ChatDeleted via Update.
-// Retorna ErrNotFound se o chat não existir ou já estiver deletado.
 func (r *ChatRepository) Update(chat Chat) error {
 	if strings.TrimSpace(chat.ID) == "" {
 		return ErrInvalidArgument
@@ -155,7 +139,7 @@ func (r *ChatRepository) Update(chat Chat) error {
 
 	rows, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("storage: falha ao verificar linhas afetadas no update: %w", err)
+		return fmt.Errorf("storage: failed to get rows affected by chat update: %w", err)
 	}
 
 	if rows == 0 {
@@ -165,8 +149,6 @@ func (r *ChatRepository) Update(chat Chat) error {
 	return nil
 }
 
-// Delete realiza o Soft Delete de um chat configurando status = ChatDeleted (3) e atualizando updated_at.
-// É uma operação 100% idempotente: retorna nil se o chat já estiver deletado (status = 3) ou não existir.
 func (r *ChatRepository) Delete(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return ErrInvalidArgument
@@ -182,7 +164,6 @@ func (r *ChatRepository) Delete(id string) error {
 	return nil
 }
 
-// mapChatError converte erros técnicos de banco em erros semânticos do recurso Chat.
 func mapChatError(err error) error {
 	techErr := translateSQLiteError(err)
 	switch {

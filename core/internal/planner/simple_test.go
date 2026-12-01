@@ -17,7 +17,7 @@ func TestSimplePlanner_Plan(t *testing.T) {
 		planCtx    planner.PlanningContext
 		wantSteps  []planner.StepType
 		wantText   string
-		wantMemory map[string]string // key: value expected in StepMemoryPut params
+		wantMemory map[string]string
 	}{
 		{
 			name:      "Ping Command",

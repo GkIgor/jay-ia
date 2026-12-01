@@ -1,36 +1,32 @@
-# Estilo de Desenvolvimento
+# Development Style
 
-## Princípios
+## Principles
 
-- clareza antes de esperteza
-- desacoplamento antes de conveniência local
-- contratos antes de integração improvisada
-- documentação antes de decisão implícita
+- Favor clarity over cleverness.
+- Keep components decoupled, even when a local shortcut is easier.
+- Define contracts before integrating components.
+- Document decisions that would otherwise be implicit.
 
-## Estilo arquitetural esperado
+## Architecture
 
-Como regra geral:
+- The Core should depend on interfaces.
+- The frontend is a client of the Core.
+- Providers should be interchangeable.
+- Keep knowledge, memory, and execution separate.
 
-- o Core deve depender de interfaces, não de implementações concretas
-- frontend deve ser cliente, não parte do Core
-- providers devem ser substituíveis
-- conhecimento, memória e execução não devem ser misturados
+## Language and documentation
 
-## Linguagem e documentação
+- Write project documentation, integration diagnostics, and technical logs in English.
+- Keep user-facing copy in the language of the interface. Localize failures at the presentation boundary and use protocol status codes for control flow.
+- Use names and structure to explain the code. Keep comments for non-obvious constraints and technical decisions. Retain compiler directives and tooling annotations.
+- Record significant architectural changes in the wiki. Document technical choices once they have been made.
 
-## Regras atuais
+## Naming conventions
 
-- documentação em português
-- nomes técnicos podem permanecer em inglês
-- mudanças arquiteturais relevantes devem refletir a wiki
-- detalhes tecnológicos não decididos não devem ser congelados na documentação
+- Use kebab-case for Markdown filenames.
+- Number ADRs sequentially.
+- Use established English names for technical components.
 
-## Convenções de nomes
+## Examples
 
-- arquivos Markdown em kebab-case
-- ADRs numerados sequencialmente
-- componentes técnicos podem manter nomes em inglês quando forem mais naturais no domínio
-
-## Regra para exemplos
-
-Exemplos devem ilustrar contrato e responsabilidade, não introduzir decisões escondidas que contradigam a arquitetura documentada.
+Examples should illustrate contracts and responsibilities without introducing decisions that conflict with the documented architecture.

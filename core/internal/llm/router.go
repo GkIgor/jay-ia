@@ -4,7 +4,6 @@ import (
 	"fmt"
 )
 
-// NewClient cria um provedor de LLM baseado nas configurações fornecidas
 func NewClient(cfg Config) (Client, error) {
 	switch cfg.Provider {
 	case "gemini":

@@ -45,7 +45,6 @@ func TestProtocol_NilPayload_NormalizesToEmptyObject(t *testing.T) {
 		t.Fatalf("esperava Payload normalizado para '{}', obteve '%s'", string(req.Payload))
 	}
 
-	// Serializa o envelope completo para JSON
 	bytes, err := json.Marshal(req)
 	if err != nil {
 		t.Fatalf("falha ao serializar envelope: %v", err)
@@ -134,28 +133,24 @@ func TestProtocol_ValidateRequestEnvelope(t *testing.T) {
 		t.Fatalf("esperava requisição válida, obteve erro: %v", err)
 	}
 
-	// Versão incompatível
 	invalidVer := *valid
 	invalidVer.ProtocolVersion = 99
 	if err := ValidateRequestEnvelope(&invalidVer); !errors.Is(err, ErrInvalidProtocolVersion) {
 		t.Fatalf("esperava ErrInvalidProtocolVersion, obteve: %v", err)
 	}
 
-	// RequestID vazio
 	noReqID := *valid
 	noReqID.RequestID = ""
 	if err := ValidateRequestEnvelope(&noReqID); !errors.Is(err, ErrMissingRequestID) {
 		t.Fatalf("esperava ErrMissingRequestID, obteve: %v", err)
 	}
 
-	// ClientID vazio
 	noClientID := *valid
 	noClientID.ClientID = ""
 	if err := ValidateRequestEnvelope(&noClientID); !errors.Is(err, ErrMissingClientID) {
 		t.Fatalf("esperava ErrMissingClientID, obteve: %v", err)
 	}
 
-	// Type desconhecido
 	badType := *valid
 	badType.Type = 999
 	if err := ValidateRequestEnvelope(&badType); !errors.Is(err, ErrUnknownMessageType) {

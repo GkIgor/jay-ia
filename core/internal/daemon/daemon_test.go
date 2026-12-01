@@ -61,10 +61,8 @@ func TestDaemon_IPC_EndToEnd(t *testing.T) {
 	}()
 	defer d.Stop()
 
-	// Aguarda o listener do servidor de socket subir
 	time.Sleep(50 * time.Millisecond)
 
-	// Conecta cliente de teste ao socket Unix
 	conn, err := net.Dial("unix", socketPath)
 	if err != nil {
 		t.Fatalf("falha ao conectar ao socket Unix %s: %v", socketPath, err)
@@ -74,7 +72,6 @@ func TestDaemon_IPC_EndToEnd(t *testing.T) {
 	encoder := json.NewEncoder(conn)
 	decoder := json.NewDecoder(conn)
 
-	// 1. Envia MsgRegisterClient (100)
 	regReqPayload := ipc.RegisterClientRequest{ClientID: "client_cpp_e2e"}
 	regReqEnv, _ := ipc.NewRequestEnvelope(ipc.MsgRegisterClient, "client_cpp_e2e", regReqPayload)
 
@@ -91,7 +88,6 @@ func TestDaemon_IPC_EndToEnd(t *testing.T) {
 		t.Fatalf("esperava status 0 no registro, obteve %d", regRespEnv.Status)
 	}
 
-	// 2. Envia MsgCreateChat (200)
 	chatReqPayload := ipc.CreateChatRequest{Title: "Chat E2E Integração"}
 	chatReqEnv, _ := ipc.NewRequestEnvelope(ipc.MsgCreateChat, "client_cpp_e2e", chatReqPayload)
 

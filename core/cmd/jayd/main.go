@@ -8,7 +8,7 @@ import (
 )
 
 func main() {
-	// Carrega arquivo .env local se existir
+
 	_ = godotenv.Load()
 
 	log.Println("Jay Core (Headless Daemon) initializing...")

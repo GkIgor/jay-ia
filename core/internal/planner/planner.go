@@ -24,7 +24,6 @@ type Plan struct {
 	Steps []Step `json:"steps"`
 }
 
-// PlanningContext contains only pure data queried by the Core
 type PlanningContext struct {
 	WorkingMemory map[string]string
 	History       []llm.Message

@@ -7,14 +7,12 @@ import (
 
 var ErrNotFound = errors.New("key not found")
 
-// MemoryStore defines the interface for the minimal memory system
 type MemoryStore interface {
 	Get(key string) (any, error)
 	Put(key string, value any) error
 	Delete(key string) error
 }
 
-// InMemoryStore is an ephemeral implementation of MemoryStore
 type InMemoryStore struct {
 	mu    sync.RWMutex
 	store map[string]any

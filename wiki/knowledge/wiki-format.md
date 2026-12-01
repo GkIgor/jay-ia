@@ -1,73 +1,25 @@
-# Formato da Wiki
+# Wiki Format
 
-## Escopo
+## Scope
 
-Este diretório descreve como a documentação do projeto deve ser organizada.
+This page describes how to organize project documentation. The format for Jay's future internal knowledge base is a separate decision.
 
-Ele não define ainda o formato final da wiki interna de conhecimento da própria Jay.
+## Project wiki and internal knowledge
 
-## Distinção obrigatória
+The project wiki records vision, principles, architecture, ADRs, specifications, phases, and PRDs. It defines how to build the project.
 
-Existem dois conceitos diferentes:
+Jay's internal knowledge base may hold learned concepts, curated references, facts about tools, and validated project information. It records what Jay knows.
 
-### 1. Wiki do projeto
+## Organization
 
-É a documentação deste repositório.
+- Give each page a clear responsibility.
+- Record formal decisions in ADRs.
+- Keep specifications independent of undecided technology.
+- Keep the index current.
+- Prioritize principles and contracts.
 
-Ela registra:
+A page should answer a question about Jay's purpose, architecture, decisions, implementation phases, or technical contracts. Avoid duplicating pages, making implicit decisions in examples, and leaving temporary content with no destination.
 
-- visão
-- princípios
-- arquitetura
-- ADRs
-- especificações
-- fases
-- PRDs
+## Language
 
-### 2. Base de conhecimento futura da Jay
-
-É o sistema pelo qual a própria Jay poderá armazenar e consultar conhecimento operacional ao longo do tempo.
-
-Ela poderá conter, por exemplo:
-
-- conceitos aprendidos
-- documentação curada
-- fatos sobre ferramentas
-- informações validadas sobre projetos
-
-## Regra central
-
-A wiki do projeto define como o sistema deve ser construído.
-
-A base de conhecimento da Jay define o que a Jay sabe.
-
-Esses dois espaços não devem ser misturados.
-
-## Regras
-
-- cada documento possui uma responsabilidade clara
-- decisões formais devem virar ADR
-- especificações não devem depender de tecnologia não decidida
-- o índice deve permanecer atualizado
-- textos devem priorizar princípios e contratos
-
-## Organização esperada da wiki do projeto
-
-Documentos devem responder, preferencialmente, a uma destas perguntas:
-
-- o que a Jay deve ser?
-- como a arquitetura está organizada?
-- quais decisões foram tomadas?
-- como uma fase será executada?
-- que contrato técnico um componente precisa respeitar?
-
-## O que evitar
-
-- detalhes de implementação ainda não decididos
-- duplicação entre páginas
-- decisões implícitas escondidas em exemplos
-- conteúdo temporário sem destino claro
-
-## Linguagem
-
-A documentação deve ser escrita em português, preservando termos técnicos em inglês quando fizer sentido.
+Write project documentation in English. Follow the [development style guide](../development/coding-style.md) for code comments, integration diagnostics, and user-facing copy.

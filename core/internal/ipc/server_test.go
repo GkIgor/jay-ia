@@ -10,11 +10,10 @@ import (
 )
 
 func TestIPCServer(t *testing.T) {
-	// Set XDG_RUNTIME_DIR to a temporary directory to isolate the test socket
+
 	tempDir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", tempDir)
 
-	// Mock handler that returns static response
 	mockHandler := func(msg sdkipc.Message) sdkipc.Message {
 		return sdkipc.Message{
 			Type: "response",
@@ -31,19 +30,16 @@ func TestIPCServer(t *testing.T) {
 	}
 	defer server.Stop()
 
-	// Verify socket path uses XDG_RUNTIME_DIR
 	expectedSocketPath := filepath.Join(tempDir, "jay", "jay.sock")
 	if server.socketPath != expectedSocketPath {
 		t.Errorf("expected socket path %q, got %q", expectedSocketPath, server.socketPath)
 	}
 
-	// Start the server
 	err = server.Start()
 	if err != nil {
 		t.Fatalf("failed to start IPC server: %v", err)
 	}
 
-	// Connect a client
 	conn, err := net.Dial("unix", server.socketPath)
 	if err != nil {
 		t.Fatalf("failed to connect to socket: %v", err)
@@ -54,7 +50,6 @@ func TestIPCServer(t *testing.T) {
 		}
 	}()
 
-	// Prepare and send a JSON message
 	reqMsg := sdkipc.Message{
 		Type: "command",
 		Payload: sdkipc.Command{
@@ -70,7 +65,6 @@ func TestIPCServer(t *testing.T) {
 		t.Fatalf("failed to encode request message: %v", err)
 	}
 
-	// Read and validate the response
 	var respMsg sdkipc.Message
 	decoder := json.NewDecoder(conn)
 	err = decoder.Decode(&respMsg)
@@ -82,7 +76,6 @@ func TestIPCServer(t *testing.T) {
 		t.Errorf("expected response type 'response', got %q", respMsg.Type)
 	}
 
-	// The payload is raw JSON/any, which decodes to map[string]any
 	payloadMap, ok := respMsg.Payload.(map[string]any)
 	if !ok {
 		t.Fatalf("expected payload to be map[string]any, got %T", respMsg.Payload)

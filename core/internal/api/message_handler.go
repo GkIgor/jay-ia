@@ -8,21 +8,17 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// MessageHandler atua como adaptador de protocolo RPC para o serviço de mensagens.
 type MessageHandler struct {
 	svc *service.MessageService
 }
 
-// NewMessageHandler cria uma nova instância de MessageHandler.
 func NewMessageHandler(svc *service.MessageService) (*MessageHandler, error) {
 	if svc == nil {
-		return nil, errors.New("message_handler: serviço de mensagem não pode ser nulo")
+		return nil, errors.New("message_handler: message service must not be nil")
 	}
 	return &MessageHandler{svc: svc}, nil
 }
 
-// RegisterRoutes cadastra os 4 handlers de mensagens IPC no Router RPC.
-// Operação idempotente e thread-safe.
 func (h *MessageHandler) RegisterRoutes(router *Router) {
 	if router == nil {
 		return

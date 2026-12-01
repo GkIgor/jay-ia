@@ -45,7 +45,6 @@ func newConfigCmd() *cobra.Command {
 				clientID = "cli_user"
 			}
 
-			// Escreve em ~/.jay/.env ou XDG_CONFIG_HOME
 			homeDir, err := os.UserHomeDir()
 			if err != nil {
 				homeDir = "."

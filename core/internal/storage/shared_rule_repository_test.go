@@ -65,14 +65,12 @@ func TestSharedRuleRepo_ReplaceRules_AtomicityOverwrite(t *testing.T) {
 
 	_ = regRepo.Create(Registration{ID: "reg-owner", Status: RegistrationActive})
 
-	// Conjunto 1: 2 regras
 	r1 := []SharedRule{
 		{Pattern: "p1", TargetScope: ScopeChats},
 		{Pattern: "p2", TargetScope: ScopeMessages},
 	}
 	_, _ = ruleRepo.ReplaceRules("reg-owner", r1)
 
-	// Conjunto 2: Substitui por 1 nova regra
 	r2 := []SharedRule{
 		{Pattern: "p3_novo", TargetScope: ScopeAll},
 	}
@@ -102,7 +100,7 @@ func TestSharedRuleRepo_ReplaceRules_OverrideStructID(t *testing.T) {
 
 	rules := []SharedRule{
 		{
-			RegistrationID: "reg-owner-falso-divergente", // Deve ser sobrescrito pelo parâmetro da função
+			RegistrationID: "reg-owner-falso-divergente",
 			Pattern:        "pattern_test",
 		},
 	}
@@ -131,7 +129,6 @@ func TestSharedRuleRepo_ReplaceRules_EmptyList(t *testing.T) {
 	r1 := []SharedRule{{Pattern: "rule-1"}}
 	_, _ = ruleRepo.ReplaceRules("reg-owner", r1)
 
-	// Substitui por lista vazia
 	count, err := ruleRepo.ReplaceRules("reg-owner", []SharedRule{})
 	if err != nil {
 		t.Fatalf("falha no ReplaceRules com lista vazia: %v", err)
@@ -164,7 +161,7 @@ func TestSharedRuleRepo_ReplaceRules_WhitespacePattern(t *testing.T) {
 
 	_ = regRepo.Create(Registration{ID: "reg-owner", Status: RegistrationActive})
 
-	rules := []SharedRule{{Pattern: "   "}} // Espaços em branco deve ser considerado inválido
+	rules := []SharedRule{{Pattern: "   "}}
 	_, err := ruleRepo.ReplaceRules("reg-owner", rules)
 	if !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("esperava ErrInvalidArgument para pattern com espaços em branco, obteve: %v", err)
@@ -207,7 +204,6 @@ func TestSharedRuleRepo_DeleteByRegistration_Success(t *testing.T) {
 		t.Fatalf("esperava 0 regras após delete, obteve %d", len(fetched))
 	}
 
-	// Segunda chamada de DeleteByRegistration deve ser idempotente
 	if err := ruleRepo.DeleteByRegistration("reg-owner"); err != nil {
 		t.Fatalf("esperava nil no DeleteByRegistration idempotente, obteve: %v", err)
 	}
@@ -221,12 +217,10 @@ func TestSharedRuleRepo_CascadeOnRegistrationDelete(t *testing.T) {
 	_ = regRepo.Create(Registration{ID: "reg-to-delete", Status: RegistrationActive})
 	_, _ = ruleRepo.ReplaceRules("reg-to-delete", []SharedRule{{Pattern: "p1"}, {Pattern: "p2"}})
 
-	// Remove o Registration pai
 	if err := regRepo.Delete("reg-to-delete"); err != nil {
 		t.Fatalf("falha ao deletar registration pai: %v", err)
 	}
 
-	// As shared_rules filhas devem ser apagadas via SQL CASCADE
 	var count int
 	err := engine.DB().QueryRow(`SELECT COUNT(1) FROM shared_rules WHERE registration_id = 'reg-to-delete'`).Scan(&count)
 	if err != nil {

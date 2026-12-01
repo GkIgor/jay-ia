@@ -19,7 +19,6 @@ import (
 	"github.com/GkIgor/jay-ia/core/internal/storage"
 )
 
-// Repositories agrupa a suíte de repositórios de persistência do Jay Core.
 type Repositories struct {
 	RegRepo  *storage.RegistrationRepository
 	RuleRepo *storage.SharedRuleRepository
@@ -28,7 +27,6 @@ type Repositories struct {
 	ToolRepo *storage.ToolRepository
 }
 
-// Services agrupa a suíte de serviços de aplicação do Jay Core.
 type Services struct {
 	RegSvc       *service.RegistrationService
 	ChatSvc      *service.ChatService
@@ -38,7 +36,6 @@ type Services struct {
 	Evaluator    *permission.Evaluator
 }
 
-// Daemon atua como o Composition Root da aplicação Jay Core, construindo o grafo completo de dependências sem conter regras de negócio.
 type Daemon struct {
 	engine    *storage.StorageEngine
 	router    *api.Router
@@ -47,61 +44,53 @@ type Daemon struct {
 	cancelCtx context.CancelFunc
 }
 
-// New cria e inicializa o Composition Root do Daemon.
 func New() (*Daemon, error) {
 	dbPath := resolveDatabasePath()
 	return NewDaemon(dbPath)
 }
 
-// NewDaemon constrói a instância do Daemon com um caminho customizado de banco de dados.
 func NewDaemon(dbPath string) (*Daemon, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// 1. Constrói a Camada de Armazenamento SQLite
 	engine, err := buildStorage(dbPath)
 	if err != nil {
 		cancel()
-		return nil, fmt.Errorf("daemon: falha ao inicializar banco de dados: %w", err)
+		return nil, fmt.Errorf("daemon: failed to initialize database: %w", err)
 	}
 
-	// 2. Constrói os Repositórios
 	repos, err := buildRepositories(engine.DB())
 	if err != nil {
 		cancel()
 		_ = engine.Close()
-		return nil, fmt.Errorf("daemon: falha ao inicializar repositórios: %w", err)
+		return nil, fmt.Errorf("daemon: failed to initialize repositories: %w", err)
 	}
 
-	// 3. Constrói o Cliente LLM
 	llmClient, err := buildLLMClient()
 	if err != nil {
 		cancel()
 		_ = engine.Close()
-		return nil, fmt.Errorf("daemon: falha ao inicializar provedor LLM: %w", err)
+		return nil, fmt.Errorf("daemon: failed to initialize LLM provider: %w", err)
 	}
 
-	// 4. Constrói os Serviços de Aplicação
 	services, err := buildServices(repos, llmClient)
 	if err != nil {
 		cancel()
 		_ = engine.Close()
-		return nil, fmt.Errorf("daemon: falha ao inicializar serviços: %w", err)
+		return nil, fmt.Errorf("daemon: failed to initialize services: %w", err)
 	}
 
-	// 5. Constrói o Roteador RPC e Cadastra os Handlers
 	router, err := buildHandlersAndRouter(services)
 	if err != nil {
 		cancel()
 		_ = engine.Close()
-		return nil, fmt.Errorf("daemon: falha ao registrar rotas RPC: %w", err)
+		return nil, fmt.Errorf("daemon: failed to register RPC routes: %w", err)
 	}
 
-	// 6. Constrói o Servidor de Socket Unix IPC
 	server, err := buildServer(router)
 	if err != nil {
 		cancel()
 		_ = engine.Close()
-		return nil, fmt.Errorf("daemon: falha ao iniciar servidor IPC: %w", err)
+		return nil, fmt.Errorf("daemon: failed to start IPC server: %w", err)
 	}
 
 	return &Daemon{
@@ -113,28 +102,26 @@ func NewDaemon(dbPath string) (*Daemon, error) {
 	}, nil
 }
 
-// Start inicia o servidor Unix Socket e bloqueia até o recebimento de sinais de encerramento do SO (SIGINT/SIGTERM).
 func (d *Daemon) Start() error {
-	log.Println("Iniciando Jay Core Daemon (Composition Root)...")
+	log.Println("Starting the Jay Core daemon.")
 
 	if err := d.server.Start(); err != nil {
-		return fmt.Errorf("daemon: falha ao iniciar servidor de socket IPC: %w", err)
+		return fmt.Errorf("daemon: failed to start IPC socket server: %w", err)
 	}
 
-	log.Println("Jay Core Daemon pronto e aguardando requisições IPC.")
+	log.Println("The Jay Core daemon is ready for IPC requests.")
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
 	sig := <-sigChan
-	log.Printf("Sinal de término recebido (%v). Encerrando Daemon graciosamente...", sig)
+	log.Printf("Received termination signal (%v). Shutting down the daemon.", sig)
 
 	return d.Stop()
 }
 
-// Stop encerra ordenadamente o Daemon (cancelCtx -> server.Stop -> engine.Close).
 func (d *Daemon) Stop() error {
-	log.Println("Encerrando Jay Core Daemon...")
+	log.Println("Stopping the Jay Core daemon.")
 
 	if d.cancelCtx != nil {
 		d.cancelCtx()
@@ -146,21 +133,18 @@ func (d *Daemon) Stop() error {
 
 	if d.engine != nil {
 		if err := d.engine.Close(); err != nil {
-			log.Printf("Erro ao fechar conexões com SQLite: %v", err)
+			log.Printf("failed to close SQLite connections: %v", err)
 			return err
 		}
 	}
 
-	log.Println("Jay Core Daemon encerrado com sucesso.")
+	log.Println("The Jay Core daemon stopped successfully.")
 	return nil
 }
 
-// Router retorna o Roteador RPC instanciado.
 func (d *Daemon) Router() *api.Router {
 	return d.router
 }
-
-// --- Builders Privados ---
 
 func buildStorage(dbPath string) (*storage.StorageEngine, error) {
 	cfg := storage.Config{
@@ -240,9 +224,9 @@ func buildLLMClient() (llm.Client, error) {
 	case "gemini":
 		apiKey = os.Getenv("GEMINI_API_KEY")
 	case "mock":
-		log.Println("AVISO: Provedor LLM configurado para 'mock'.")
+		log.Println("WARNING: LLM provider is set to 'mock'.")
 	default:
-		return nil, fmt.Errorf("provedor LLM desconhecido ou inválido '%s'", provider)
+		return nil, fmt.Errorf("unknown or invalid LLM provider '%s'", provider)
 	}
 
 	return llm.NewClient(llm.Config{

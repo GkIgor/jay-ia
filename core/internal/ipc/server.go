@@ -13,13 +13,11 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// IPCEvent represents a strongly-typed push event
 type IPCEvent struct {
 	Type    string      `json:"type"`
 	Payload interface{} `json:"payload,omitempty"`
 }
 
-// Server handles IPC connections
 type Server struct {
 	socketPath string
 	listener   net.Listener
@@ -31,12 +29,10 @@ type Server struct {
 	clients map[net.Conn]chan interface{}
 }
 
-// NewServer creates a new IPC server using legacy Message handler.
 func NewServer(handler func(ipc.Message) ipc.Message) (*Server, error) {
 	return newServerInternal(handler, nil)
 }
 
-// NewRawServer creates a new IPC server using raw bytes RPC handler (Router).
 func NewRawServer(rawHandler func(ctx context.Context, rawRequest []byte) []byte) (*Server, error) {
 	return newServerInternal(nil, rawHandler)
 }
@@ -72,7 +68,6 @@ func getSocketPath() string {
 	return filepath.Join(home, ".jay", "jay.sock")
 }
 
-// Start begins listening for connections
 func (s *Server) Start() error {
 	l, err := net.Listen("unix", s.socketPath)
 	if err != nil {
@@ -119,7 +114,6 @@ func (s *Server) handleConnection(conn net.Conn) {
 
 	log.Printf("IPC Client connected: %s", conn.RemoteAddr())
 
-	// Start connection writer loop to serialize writes thread-safely
 	go func() {
 		encoder := json.NewEncoder(conn)
 		for msg := range writeChan {
@@ -149,7 +143,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 		}
 
 		go func(rawBytes []byte) {
-			log.Printf("[IPC] Requisição recebida (%d bytes)", len(rawBytes))
+			log.Printf("[IPC] Request received (%d bytes)", len(rawBytes))
 			defer func() {
 				if r := recover(); r != nil {
 					log.Printf("IPC response dropped because client disconnected: %v", r)
@@ -166,7 +160,6 @@ func (s *Server) handleConnection(conn net.Conn) {
 				return
 			}
 
-			// Legacy handler
 			var msg ipc.Message
 			if err := json.Unmarshal(rawBytes, &msg); err != nil {
 				return
@@ -194,7 +187,6 @@ func (s *Server) handleConnection(conn net.Conn) {
 	}
 }
 
-// Broadcast sends an event to all connected clients.
 func (s *Server) Broadcast(event IPCEvent) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -208,7 +200,6 @@ func (s *Server) Broadcast(event IPCEvent) {
 	}
 }
 
-// Stop gracefully stops the server
 func (s *Server) Stop() {
 	close(s.quit)
 	if s.listener != nil {

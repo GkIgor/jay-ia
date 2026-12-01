@@ -5,8 +5,6 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// toMessageDTO converte uma entidade storage.Message em DTO do SDK IPC.
-// Para mensagens com Soft Delete (status = 3), o conteúdo é ocultado por segurança (content = "").
 func toMessageDTO(msg *storage.Message) ipc.MessageDTO {
 	if msg == nil {
 		return ipc.MessageDTO{}
@@ -14,7 +12,7 @@ func toMessageDTO(msg *storage.Message) ipc.MessageDTO {
 
 	content := msg.Content
 	if msg.Status == storage.MessageDeleted {
-		content = "" // Scrubbing de segurança em mensagens deletadas
+		content = ""
 	}
 
 	return ipc.MessageDTO{
@@ -33,7 +31,6 @@ func toMessageDTO(msg *storage.Message) ipc.MessageDTO {
 	}
 }
 
-// toMessageDTOs converte uma lista de entidades storage.Message em lista de DTOs IPC.
 func toMessageDTOs(msgs []*storage.Message) []ipc.MessageDTO {
 	dtos := make([]ipc.MessageDTO, 0, len(msgs))
 	for _, msg := range msgs {

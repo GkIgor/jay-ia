@@ -239,12 +239,10 @@ func TestMessageRepo_Delete_SoftDelete_Idempotent(t *testing.T) {
 		t.Fatalf("esperava ErrNotFound no FindByID após Delete, obteve: %v", err)
 	}
 
-	// Idempotência: segunda chamada retorna nil
 	if err := msgRepo.Delete("m-del"); err != nil {
 		t.Fatalf("esperava nil na segunda chamada de Delete (idempotente), obteve: %v", err)
 	}
 
-	// Deletar mensagem inexistente também é idempotente
 	if err := msgRepo.Delete("m-inexistente-que-nunca-existiu"); err != nil {
 		t.Fatalf("esperava nil no Delete de ID inexistente (idempotente), obteve: %v", err)
 	}
@@ -289,7 +287,6 @@ func TestMessageRepo_ListByChat_LimitCap(t *testing.T) {
 		_ = msgRepo.Create(Message{ID: fmt.Sprintf("msg-cap-%d", i), ChatID: "chat-m-cap", AuthorType: AuthorRegistration, AuthorID: "reg-user-1", Role: RoleUser, Content: "M"})
 	}
 
-	// Solicitando limit 1000 deve ser limitado em 500 (retornando todas as 10 disponíveis)
 	msgs, err := msgRepo.ListByChat("chat-m-cap", 0, 1000)
 	if err != nil {
 		t.Fatalf("falha no ListByChat com limit alto: %v", err)

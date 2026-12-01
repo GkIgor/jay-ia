@@ -1,62 +1,63 @@
-# Especificação Técnica de Implementação — Task 11: Registration Service & Handlers
+# Task 11 Implementation Specification: Registration Service and Handlers
 
-**Projeto:** Jay Core — Fase 3.5  
-**Pacote Go:** `core/internal/service` e `core/internal/api`  
-**Arquivos principais:** `core/internal/service/registration_service.go`, `core/internal/api/registration_handler.go`  
-**Dependências obrigatórias:** `sdk/ipc` (Task 09), `core/internal/permission` (Task 08), `core/internal/storage` (Tasks 03, 06), Router RPC (Task 10)  
-**Status:** Aguardando aprovação
-
----
-
-## 1. Contexto
-
-As Tasks 08, 09 e 10 entregaram o motor de avaliação de permissões (`Permission Evaluator`), o pacote de protocolo IPC (`sdk/ipc`) com DTOs fortemente tipados e o roteador RPC genérico (`Router`).
-
-A Task 11 introduz a **camada de aplicação e caso de uso (`Service`)** em conjunto com os **adaptadores RPC (`Handler`)** para o módulo de **Registros e Identidades Lógicas (`Registration`)**:
-
-- `MsgRegisterClient (100)`: Auto-registro e re-registro idempotente de identidades lógicas.
-- `MsgUnregisterClient (101)`: Descadastramento e remoção física de registros.
-- `MsgUpdateRegistration (102)`: Atualização de metadados e status de identidades.
-- `MsgGetRegistration (103)`: Consulta individual de uma identidade lógica.
-- `MsgListRegistrations (104)`: Listagem das identidades conhecidas pelo Core.
-- `MsgUpdateSharedRules (105)`: Atualização atômica das regras de compartilhamento declaradas pelo proprietário.
+- **Project:** Jay Core, Phase 3.5
+- **Go packages:** `core/internal/service` and `core/internal/api`
+- **Main files:** `core/internal/service/registration_service.go`, `core/internal/api/registration_handler.go`
+- **Dependencies:** `sdk/ipc` (Task 09), `core/internal/permission` (Task 08), `core/internal/storage` (Tasks 03 and 06), RPC router (Task 10)
+- **Status:** Pending approval
 
 ---
 
-## 2. Princípio da Arquitetura em Três Camadas (Router → Handler → Service → Repositories)
+## 1. Context
 
-```
-[ Socket IPC: bytes JSON ]
+Tasks 08, 09, and 10 introduced the permission evaluator, the IPC package with strongly typed DTOs, and the generic RPC router.
+
+Task 11 introduces the application service and RPC handlers for registrations and logical identities:
+
+- `MsgRegisterClient (100)`: Idempotently registers and re-registers logical identities.
+- `MsgUnregisterClient (101)`: Unregisters an identity and physically deletes its record.
+- `MsgUpdateRegistration (102)`: Updates identity metadata and status.
+- `MsgGetRegistration (103)`: Looks up a logical identity.
+- `MsgListRegistrations (104)`: Lists identities known to the Core.
+- `MsgUpdateSharedRules (105)`: Atomically replaces the rules using `{ "expected_revision": "...", "rules": [...] }`. The client gets the revision from RPC 106. The response includes the new `revision` and `applied_rules_count`. A stale revision returns `4009` and applies no changes. A missing revision or rules list returns `4000`. To clear the rules, send an explicit empty list and the current revision.
+- `MsgListSharedRules (106)`: Returns persisted rules for the registration identified by the envelope's `client_id`. The request payload is `{}` and the response is `{ "revision": "...", "rules": [...] }`. A registration with no rules receives revision `"0"` and an empty list. The payload accepts no alternate owner.
+
+RPC 105 requires a revision from every client, including older clients. The requirement prevents a stale edit from overwriting a newer one. SQLite checks the revision and replaces the rules in the same transaction.
+
+---
+
+## 2. Architecture
+
+```text
+[ IPC socket: JSON bytes ]
            │
            ▼
 [ Router (core/internal/api) ]
-   - Valida envelopes JSON
-   - Despacha por MessageType
-   - Traduz erros Go em ErrorCode IPC (ErrorMapper)
-   - Isola Panics (recover)
+   - Validates JSON envelopes and dispatches by MessageType
+   - Maps Go errors to IPC error codes
+   - Recovers from panics
            │
            ▼
 [ RegistrationHandler (core/internal/api) ]
-   - Desserializa Payloads dedicados (ipc.UnmarshalPayload)
-   - Invoca os métodos do RegistrationService
-   - Converte entidades para DTOs (DTO Mappers)
-   - Constrói ipc.ResponseEnvelope
+   - Decodes operation-specific payloads with ipc.UnmarshalPayload
+   - Calls the registration service
+   - Maps entities to DTOs and builds ipc.ResponseEnvelope
            │
            ▼
 [ RegistrationService (core/internal/service) ]
-   - Orquestra os Casos de Uso do Domínio
-   - Aplica regras de autorização via PermissionEvaluator
-   - Executa operações I/O nos Repositories (RegistrationRepository / SharedRuleRepository)
-   - Retorna erros de domínio padrão Go
+   - Coordinates registration use cases
+   - Evaluates authorization with PermissionEvaluator
+   - Uses RegistrationRepository and SharedRuleRepository for I/O
+   - Returns standard Go domain errors
 ```
 
 ---
 
-## 3. Critérios de Aceite da Task
+## 3. Acceptance criteria
 
-- [ ] Separação limpa em 3 camadas (`Router` → `RegistrationHandler` → `RegistrationService` → Repositories/Evaluator).
-- [ ] Mapeamento completo dos 6 comandos do protocolo IPC (100 a 105) com DTOs dedicados.
-- [ ] Regras de autorização e caso de uso centralizados no `RegistrationService`.
-- [ ] DTO Mappers isolados no `RegistrationHandler`.
-- [ ] `go vet ./...` e `go test ./...` sem falhas em todo o repositório.
-- [ ] 100% dos testes unitários do Service e dos Handlers IPC aprovados (inclusive com `-race`).
+- [ ] Separate routing, handlers, and services. The service uses repositories and the evaluator.
+- [ ] Map IPC commands 100 through 106 to dedicated DTOs.
+- [ ] Centralize authorization and use cases in `RegistrationService`.
+- [ ] Keep DTO mapping in the registration handler.
+- [ ] Pass `go vet ./...` and `go test ./...` across the repository.
+- [ ] Pass all service and IPC handler unit tests, including with `-race`.

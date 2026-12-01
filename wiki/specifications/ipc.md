@@ -1,94 +1,24 @@
-# IPC
+# IPC Boundary
 
-## Objetivo
+IPC connects the Core to external clients, including frontends. The channel should be easy to inspect and independent of the internal implementation.
 
-Definir a fronteira de comunicação entre o Core e clientes externos, especialmente frontends.
+## Transport direction
 
-## Direção atual
+The design favors local JSON-over-socket transport. The [IPC v1 specification](sqlite-protocol-v1-task-09.md) describes the implemented resource protocol. This page captures broader channel requirements.
 
-O protocolo deve ser simples, observável e desacoplado da implementação interna.
+## Requirements
 
-JSON sobre socket local é a direção atual mais coerente, mas esta escolha ainda não deve ser tratada como decisão irreversível sem ADR.
+- Support commands, correlated replies, structured errors, and reconnects.
+- Support capability advertisement and a heartbeat or equivalent presence mechanism where required.
+- Keep the boundary independent of graphics libraries and compatible with Go and other client languages.
+- Make frames easy to inspect for debugging, client development, and regression tests.
 
-## Requisitos
+The conceptual session flow is connection, capability advertisement, session acceptance, message exchange, and optional reconnect. Treat each client connection as a separate session so frontends can reconnect, use different capabilities, and fail independently. Core-emitted events are part of the conceptual channel. See the current resource protocol before relying on an event.
 
-- suporte a eventos
-- suporte a comandos e respostas
-- reconexão
-- mensagens inspecionáveis
-- baixo acoplamento entre linguagens
+## Failures
 
-## Propriedades desejadas
+Distinguish transport errors, invalid frames, rejected operations, unavailable resources, and denied access. Use stable codes for programmatic handling and English text for diagnostics.
 
-- comunicação local simples de debugar
-- sem dependência de stack gráfica
-- boa compatibilidade entre Go e clientes externos
-- transporte estável para múltiplos tipos de mensagem
+## Open design questions
 
-## Tipos de mensagem
-
-O canal IPC deve suportar pelo menos:
-
-- eventos emitidos pelo Core
-- comandos emitidos pelo frontend
-- respostas correlacionadas
-- erros estruturados
-- anúncio de capacidades
-- heartbeat ou mecanismo equivalente de presença
-
-## Fluxo conceitual de conexão
-
-```text
-frontend conecta
-↓
-frontend anuncia capacidades
-↓
-Core aceita sessão
-↓
-troca de eventos e comandos
-↓
-desconexão ou reconexão
-```
-
-## Sessão
-
-Cada cliente conectado deve ser tratado como sessão independente.
-
-Isso permite:
-
-- múltiplos frontends
-- reconexão
-- isolamento de falhas
-- capacidades diferentes por cliente
-
-## Tratamento de falhas
-
-O canal IPC deve permitir distinguir:
-
-- falha de transporte
-- mensagem inválida
-- ação recusada
-- recurso indisponível
-- permissão negada
-
-## Observabilidade
-
-Mensagens devem ser inspecionáveis sem ferramentas excessivamente complexas.
-
-Isso facilita:
-
-- depuração
-- testes
-- desenvolvimento de novos clientes
-- análise de regressões
-
-## Limites desta especificação
-
-Este documento define a fronteira e as propriedades do canal.
-
-Ele não congela ainda:
-
-- framing final
-- política de autenticação local
-- serialização definitiva além da direção atual
-- detalhes binários de streaming de mídia
+This document leaves final framing, local authentication, serialization beyond the current protocol, and binary media streaming open.

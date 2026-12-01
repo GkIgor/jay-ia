@@ -10,7 +10,6 @@ import (
 	"google.golang.org/genai"
 )
 
-// GeminiClient encapsula o cliente oficial do SDK do Google GenAI
 type GeminiClient struct {
 	client *genai.Client
 }
@@ -27,11 +26,11 @@ func NewGeminiClient(apiKey string) (*GeminiClient, error) {
 }
 
 func (g *GeminiClient) GenerateContent(ctx context.Context, history []Message, availableTools []tools.Definition) (*Response, error) {
-	// 1. Converte o histórico de mensagens puro do Core para o formato esperado pelo SDK
+
 	contents := make([]*genai.Content, 0, len(history))
 	for _, msg := range history {
 		role := string(msg.Role)
-		// Normalização de papéis (Gemini aceita 'user', 'model', 'function')
+
 		if role == "model" {
 			role = "model"
 		} else if role == "user" {
@@ -85,7 +84,6 @@ func (g *GeminiClient) GenerateContent(ctx context.Context, history []Message, a
 		})
 	}
 
-	// 2. Converte as ferramentas do ToolBus do Core para o formato de ferramentas (Tools) do SDK
 	var sdkTools []*genai.Tool
 	if len(availableTools) > 0 {
 		decls := make([]*genai.FunctionDeclaration, 0, len(availableTools))
@@ -137,7 +135,6 @@ func (g *GeminiClient) GenerateContent(ctx context.Context, history []Message, a
 		})
 	}
 
-	// 3. Executa a chamada do modelo de linguagem (com base no GEMINI_MODEL ou fallback para gemini-3.5-flash)
 	model := os.Getenv("GEMINI_MODEL")
 	if model == "" {
 		model = "gemini-3.5-flash"
@@ -151,7 +148,6 @@ func (g *GeminiClient) GenerateContent(ctx context.Context, history []Message, a
 		return nil, fmt.Errorf("gemini api call failed: %w", err)
 	}
 
-	// 4. Mapeia a resposta de volta ao tipo puro agnóstico Response
 	var result Response
 	if len(resp.Candidates) > 0 && resp.Candidates[0].Content != nil {
 		content := resp.Candidates[0].Content

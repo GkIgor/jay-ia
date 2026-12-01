@@ -201,12 +201,10 @@ func TestOpenRouterClientHistoryConversion(t *testing.T) {
 		t.Fatalf("expected 3 messages, got %d", len(msgs))
 	}
 
-	// Verifica a primeira mensagem (User)
 	if msgs[0].Role != "user" || msgs[0].Content != "List files" {
 		t.Errorf("invalid user message: %+v", msgs[0])
 	}
 
-	// Verifica a segunda mensagem (Assistant Call)
 	if msgs[1].Role != "assistant" || len(msgs[1].ToolCalls) != 1 {
 		t.Fatalf("invalid assistant message structure: %+v", msgs[1])
 	}
@@ -215,7 +213,6 @@ func TestOpenRouterClientHistoryConversion(t *testing.T) {
 		t.Errorf("invalid tool call content: %+v", tc)
 	}
 
-	// Verifica a terceira mensagem (Tool Response)
 	if msgs[2].Role != "tool" || msgs[2].ToolCallID != "call_unique_456" || msgs[2].Content != "file1, file2" {
 		t.Errorf("invalid tool response message: %+v", msgs[2])
 	}

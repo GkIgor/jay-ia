@@ -161,7 +161,7 @@ func TestChatRepo_Update_Success(t *testing.T) {
 
 	updated := Chat{
 		ID:                  "chat-up",
-		OwnerRegistrationID: "reg-owner-tentativa-mudanca", // Deve ser ignorado
+		OwnerRegistrationID: "reg-owner-tentativa-mudanca",
 		Title:               "Título Atualizado",
 		Status:              ChatArchived,
 		MetadataJSON:        `{"updated":true}`,
@@ -230,23 +230,19 @@ func TestChatRepo_Delete_SoftDelete_And_Idempotency(t *testing.T) {
 	_ = regRepo.Create(Registration{ID: "reg-owner-1", Status: RegistrationActive})
 	_ = chatRepo.Create(Chat{ID: "chat-soft-del", OwnerRegistrationID: "reg-owner-1", Title: "Chat Exemplo"})
 
-	// Primeira chamada de Delete
 	if err := chatRepo.Delete("chat-soft-del"); err != nil {
 		t.Fatalf("falha na primeira chamada do Delete: %v", err)
 	}
 
-	// FindByID deve retornar ErrNotFound
 	_, err := chatRepo.FindByID("chat-soft-del")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("esperava ErrNotFound no FindByID após Delete, obteve: %v", err)
 	}
 
-	// Segunda chamada de Delete deve ser idempotente (retornar nil)
 	if err := chatRepo.Delete("chat-soft-del"); err != nil {
 		t.Fatalf("esperava nil na segunda chamada de Delete (idempotente), obteve: %v", err)
 	}
 
-	// Confirma que a linha física no SQL ainda existe com status = 3
 	var status int
 	err = engine.DB().QueryRow(`SELECT status FROM chats WHERE id = 'chat-soft-del'`).Scan(&status)
 	if err != nil {
@@ -282,7 +278,6 @@ func TestChatRepo_ListByOwner_ActiveOnly_And_Ordering(t *testing.T) {
 	_ = chatRepo.Create(Chat{ID: "chat-d", OwnerRegistrationID: "owner-list", Title: "Chat D", Status: ChatActive})
 	_ = chatRepo.Delete("chat-d")
 
-	// Teste 1: ActiveOnly
 	actives, err := chatRepo.ListByOwner("owner-list", ChatFilterActiveOnly)
 	if err != nil {
 		t.Fatalf("falha ao listar chats ativos: %v", err)
@@ -294,7 +289,6 @@ func TestChatRepo_ListByOwner_ActiveOnly_And_Ordering(t *testing.T) {
 		t.Errorf("ordem incorreta em ActiveOnly: [%s, %s]", actives[0].ID, actives[1].ID)
 	}
 
-	// Teste 2: IncludeArchived
 	all, err := chatRepo.ListByOwner("owner-list", ChatFilterIncludeArchived)
 	if err != nil {
 		t.Fatalf("falha ao listar chats incluindo arquivados: %v", err)
@@ -306,7 +300,6 @@ func TestChatRepo_ListByOwner_ActiveOnly_And_Ordering(t *testing.T) {
 		t.Errorf("ordem incorreta em IncludeArchived: [%s, %s, %s]", all[0].ID, all[1].ID, all[2].ID)
 	}
 
-	// Teste 3: Atualizar chat-a com virada de segundo para que ele vá determinística e isoladamente para o topo
 	time.Sleep(1005 * time.Millisecond)
 	_ = chatRepo.Update(Chat{ID: "chat-a", Title: "Chat A Renomeado", Status: ChatActive})
 

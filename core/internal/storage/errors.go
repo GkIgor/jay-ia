@@ -3,33 +3,28 @@ package storage
 import "errors"
 
 var (
-	// ErrInvalidConfig indica que a configuração fornecida para o StorageEngine é inválida.
-	ErrInvalidConfig = errors.New("storage: configuração inválida")
+	ErrInvalidConfig = errors.New("storage: invalid configuration")
 
-	// ErrStorageInitialization indica falha no processo de inicialização física ou aplicação de pragmas.
-	ErrStorageInitialization = errors.New("storage: falha na inicialização do armazenamento")
+	ErrStorageInitialization = errors.New("storage: failed to initialize storage")
 
-	// ErrPragmaFailed indica falha na execução dos pragmas de infraestrutura.
-	ErrPragmaFailed = errors.New("storage: falha ao aplicar pragmas de infraestrutura")
+	ErrPragmaFailed = errors.New("storage: failed to apply storage pragmas")
 
-	// ErrNilDatabase indica que o *sql.DB fornecido ao motor ou repositório é nulo.
-	ErrNilDatabase = errors.New("storage: banco de dados não pode ser nulo")
+	ErrNilDatabase = errors.New("storage: database must not be nil")
 
-	// ErrMigrationFailed indica falha na execução de uma migration (DDL ou commit da transação).
-	ErrMigrationFailed = errors.New("storage: falha na execução da migration")
+	ErrMigrationFailed = errors.New("storage: migration failed")
 
-	// Erros técnicos da infraestrutura de banco de dados
-	ErrUniqueViolation     = errors.New("storage: violação de restrição única (unique)")
-	ErrForeignKeyViolation = errors.New("storage: violação de chave estrangeira (foreign key)")
+	ErrUniqueViolation     = errors.New("storage: unique constraint violation")
+	ErrForeignKeyViolation = errors.New("storage: foreign key constraint violation")
 
-	// Erros semânticos do repositório/domínio
-	ErrNotFound            = errors.New("storage: registro não encontrado")
-	ErrAlreadyExists       = errors.New("storage: registro já existe")
-	ErrInvalidArgument     = errors.New("storage: argumento inválido")
-	ErrForbidden           = errors.New("storage: acesso não autorizado ao recurso")
-	ErrDeleteRestricted    = errors.New("storage: remoção restrita por dependência existente")
-	ErrInvalidOwner        = errors.New("storage: proprietário do registro não existe")
-	ErrInvalidChat         = errors.New("storage: chat de destino não existe")
-	ErrInvalidRegistration = errors.New("storage: registro de origem não existe")
-	ErrOwnershipConflict   = errors.New("storage: recurso pertence a outra identidade registrada")
+	ErrNotFound            = errors.New("storage: record not found")
+	ErrAlreadyExists       = errors.New("storage: record already exists")
+	ErrInvalidArgument     = errors.New("storage: invalid argument")
+	ErrForbidden           = errors.New("storage: resource access denied")
+	ErrDeleteRestricted    = errors.New("storage: deletion blocked by an existing dependency")
+	ErrInvalidOwner        = errors.New("storage: record owner does not exist")
+	ErrInvalidChat         = errors.New("storage: target chat does not exist")
+	ErrInvalidRegistration = errors.New("storage: source registration does not exist")
+	ErrOwnershipConflict   = errors.New("storage: resource belongs to another registration")
 )
+
+var ErrSharedRulesConflict = errors.New("sharing rules were updated by another client")

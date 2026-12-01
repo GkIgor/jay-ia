@@ -9,52 +9,44 @@ import (
 	"strings"
 )
 
-// ProtocolVersion representa o tipo numérico forte da versão do protocolo IPC.
 type ProtocolVersion uint8
 
 const ProtocolVersionCurrent ProtocolVersion = 1
 
-// MessageType representa o tipo numérico forte da ação/comando do protocolo IPC.
 type MessageType uint16
 
 const (
-	// Registros de Identidades Lógicas (100-199)
 	MsgRegisterClient     MessageType = 100
 	MsgUnregisterClient   MessageType = 101
 	MsgUpdateRegistration MessageType = 102
 	MsgGetRegistration    MessageType = 103
 	MsgListRegistrations  MessageType = 104
 	MsgUpdateSharedRules  MessageType = 105
+	MsgListSharedRules    MessageType = 106
 
-	// Gerenciamento de Chats (200-299)
 	MsgCreateChat MessageType = 200
 	MsgDeleteChat MessageType = 201
 	MsgRenameChat MessageType = 202
 	MsgGetChat    MessageType = 203
 	MsgListChats  MessageType = 204
 
-	// Gerenciamento de Mensagens (300-349)
 	MsgCreateMessage MessageType = 300
 	MsgUpdateMessage MessageType = 301
 	MsgDeleteMessage MessageType = 302
 	MsgGetMessages   MessageType = 303
 
-	// Processamento de Conversa com IA (350-399)
 	MsgProcessChat MessageType = 350
 
-	// Catálogo de Ferramentas (400-499)
 	MsgRegisterTool   MessageType = 400
 	MsgUnregisterTool MessageType = 401
 	MsgGetTool        MessageType = 402
 	MsgListTools      MessageType = 403
 
-	// Sessões de Voz (500-599)
 	MsgCreateVoiceSession MessageType = 500
 	MsgGetVoiceSession    MessageType = 501
 	MsgCloseVoiceSession  MessageType = 502
 )
 
-// ErrorCode representa os códigos de status e erro padronizados do protocolo IPC.
 type ErrorCode uint16
 
 const (
@@ -68,7 +60,6 @@ const (
 	ErrNotImplemented   ErrorCode = 5001
 )
 
-// Enums próprios do SDK para tipagem estrita de DTOs sem dependência de pacotes internos.
 type AuthorType uint8
 
 const (
@@ -121,7 +112,6 @@ const (
 	ToolDeprecated ToolStatus = 3
 )
 
-// RequestEnvelope representa o envelope padronizado de uma solicitação enviada de um cliente para o Jay Core.
 type RequestEnvelope struct {
 	ProtocolVersion ProtocolVersion `json:"protocol_version"`
 	RequestID       string          `json:"request_id"`
@@ -130,7 +120,6 @@ type RequestEnvelope struct {
 	Payload         json.RawMessage `json:"payload"`
 }
 
-// ResponseEnvelope representa o envelope padronizado de resposta enviado pelo Jay Core.
 type ResponseEnvelope struct {
 	ProtocolVersion ProtocolVersion `json:"protocol_version"`
 	RequestID       string          `json:"request_id"`
@@ -140,21 +129,18 @@ type ResponseEnvelope struct {
 	Payload         json.RawMessage `json:"payload,omitempty"`
 }
 
-// ErrorInfo contém mensagem e detalhes da falha (sem duplicação do código de erro).
 type ErrorInfo struct {
 	Message string `json:"message"`
 	Details string `json:"details,omitempty"`
 }
 
 var (
-	ErrInvalidProtocolVersion = errors.New("ipc: versão do protocolo não suportada")
-	ErrMissingRequestID       = errors.New("ipc: request_id é obrigatório")
-	ErrMissingClientID        = errors.New("ipc: client_id é obrigatório")
-	ErrUnknownMessageType     = errors.New("ipc: tipo de mensagem desconhecido")
+	ErrInvalidProtocolVersion = errors.New("ipc: unsupported protocol version")
+	ErrMissingRequestID       = errors.New("ipc: request_id is required")
+	ErrMissingClientID        = errors.New("ipc: client_id is required")
+	ErrUnknownMessageType     = errors.New("ipc: unknown message type")
 )
 
-// MarshalPayload converte qualquer struct de payload em json.RawMessage.
-// Se payloadStruct for nil ou zero, retorna json.RawMessage("{}") para garantir que o payload nunca seja null.
 func MarshalPayload(payloadStruct any) (json.RawMessage, error) {
 	if payloadStruct == nil {
 		return json.RawMessage("{}"), nil
@@ -162,7 +148,7 @@ func MarshalPayload(payloadStruct any) (json.RawMessage, error) {
 
 	bytes, err := json.Marshal(payloadStruct)
 	if err != nil {
-		return nil, fmt.Errorf("ipc: falha ao serializar payload: %w", err)
+		return nil, fmt.Errorf("ipc: failed to marshal payload: %w", err)
 	}
 
 	if string(bytes) == "null" {
@@ -172,18 +158,16 @@ func MarshalPayload(payloadStruct any) (json.RawMessage, error) {
 	return json.RawMessage(bytes), nil
 }
 
-// UnmarshalPayload desserializa um json.RawMessage na struct de destino fornecida.
 func UnmarshalPayload(raw json.RawMessage, targetStruct any) error {
 	if len(raw) == 0 || string(raw) == "{}" || string(raw) == "null" {
 		return nil
 	}
 	if err := json.Unmarshal(raw, targetStruct); err != nil {
-		return fmt.Errorf("ipc: falha ao desserializar payload: %w", err)
+		return fmt.Errorf("ipc: failed to unmarshal payload: %w", err)
 	}
 	return nil
 }
 
-// NewRequestEnvelope constrói um RequestEnvelope com a versão atual do protocolo (1), gerando um UUID v4 no RequestID.
 func NewRequestEnvelope(msgType MessageType, clientID string, payloadStruct any) (*RequestEnvelope, error) {
 	cleanClientID := strings.TrimSpace(clientID)
 	if cleanClientID == "" {
@@ -206,7 +190,6 @@ func NewRequestEnvelope(msgType MessageType, clientID string, payloadStruct any)
 	}, nil
 }
 
-// NewResponseEnvelope constrói um ResponseEnvelope de sucesso (Status = ErrSuccess).
 func NewResponseEnvelope(requestID string, msgType MessageType, payloadStruct any) (*ResponseEnvelope, error) {
 	cleanReqID := strings.TrimSpace(requestID)
 	if cleanReqID == "" {
@@ -227,7 +210,6 @@ func NewResponseEnvelope(requestID string, msgType MessageType, payloadStruct an
 	}, nil
 }
 
-// NewErrorResponseEnvelope constrói um ResponseEnvelope de erro.
 func NewErrorResponseEnvelope(requestID string, msgType MessageType, errCode ErrorCode, message string, details string) *ResponseEnvelope {
 	return &ResponseEnvelope{
 		ProtocolVersion: ProtocolVersionCurrent,
@@ -242,10 +224,9 @@ func NewErrorResponseEnvelope(requestID string, msgType MessageType, errCode Err
 	}
 }
 
-// ValidateRequestEnvelope realiza validações de formato no envelope de entrada.
 func ValidateRequestEnvelope(req *RequestEnvelope) error {
 	if req == nil {
-		return errors.New("ipc: envelope nulo")
+		return errors.New("ipc: nil envelope")
 	}
 	if req.ProtocolVersion > ProtocolVersionCurrent || req.ProtocolVersion == 0 {
 		return ErrInvalidProtocolVersion
@@ -262,16 +243,15 @@ func ValidateRequestEnvelope(req *RequestEnvelope) error {
 	return nil
 }
 
-// generateUUIDv4 gera um identificador único de formato UUID v4.
 func generateUUIDv4() string {
 	var uuid [16]byte
 	_, err := rand.Read(uuid[:])
 	if err != nil {
-		// Fallback pseudo-randômico extremamente seguro se crypto/rand falhar
+
 		return fmt.Sprintf("%x-%x-%x-%x-%x", uuid[0:4], uuid[4:6], uuid[6:8], uuid[8:10], uuid[10:16])
 	}
-	uuid[6] = (uuid[6] & 0x0f) | 0x40 // RFC 4122 versão 4
-	uuid[8] = (uuid[8] & 0x3f) | 0x80 // RFC 4122 variante
+	uuid[6] = (uuid[6] & 0x0f) | 0x40
+	uuid[8] = (uuid[8] & 0x3f) | 0x80
 	buf := make([]byte, 36)
 	hex.Encode(buf[0:8], uuid[0:4])
 	buf[8] = '-'

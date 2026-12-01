@@ -17,7 +17,6 @@ var rootCmd = &cobra.Command{
 	Long:  `Jay CLI é a interface de linha de comando para interação e gerenciamento do assistente Jay via IPC Unix Socket.`,
 }
 
-// Execute executa o comando raiz do Cobra e trata erros de linha de comando.
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "Erro: %v\n", err)

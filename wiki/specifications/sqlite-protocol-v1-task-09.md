@@ -1,28 +1,20 @@
-# Especificação Técnica de Implementação — Task 09: IPC Protocol Frame Mappings & Serialization
+# Task 09 Implementation Specification: IPC Frames and Serialization
 
-**Projeto:** Jay Core / SDK — Fase 3.5  
-**Pacote Go:** `sdk/ipc`  
-**Arquivos principais:** `sdk/ipc/protocol.go`, `sdk/ipc/messages.go`  
-**Dependências obrigatórias:** Nenhuma (pacote folha do SDK)  
-**Status:** Aguardando aprovação
+- **Project:** Jay Core and SDK, Phase 3.5
+- **Go package:** `sdk/ipc`
+- **Main files:** `sdk/ipc/protocol.go`, `sdk/ipc/messages.go`
+- **Dependencies:** None inside the project
+- **Status:** Pending approval
 
----
+## 1. Context
 
-## 1. Contexto
+Task 08 introduced the permission evaluator in `core/internal/permission`. Task 09 defines serialization and message structure for IPC v1. The `sdk/ipc` package supplies shared data structures for the CLI, the C++ frontend, other clients, and the Jay Core daemon over a Unix domain socket carrying JSON.
 
-A Task 08 entregou o `Permission Evaluator Engine` em `core/internal/permission`, concluindo a lógica pura de autorização.
+## 2. SDK responsibilities
 
-A Task 09 introduz a especificação de serialização e estruturação de mensagens do **Protocolo IPC v1** (`sdk/ipc`). O pacote `sdk/ipc` define as estruturas de dados compartilhadas entre clientes (CLI, C++ Frontend, extensões) e o Jay Core Daemon via Unix Domain Sockets (JSON-over-Socket).
+`sdk/ipc` is a leaf package with no imports from `core/internal`. It defines data contracts, protocol and domain enums, envelopes, and JSON utilities.
 
----
-
-## 2. Princípios Arquiteturais do SDK IPC
-
-> **O pacote `sdk/ipc` é um pacote folha (zero dependências internas de `core/internal`). Ele define exclusivamente os contratos de dados, enums de protocolo, estruturas de envelope e utilitários de serialização JSON.**
-
----
-
-## 3. Enums e Constantes do Protocolo v1
+## 3. Protocol v1 types
 
 ```go
 type ProtocolVersion uint8
@@ -31,7 +23,6 @@ const ProtocolVersionCurrent ProtocolVersion = 1
 type MessageType uint16
 type ErrorCode uint16
 
-// Enums próprios do SDK para isolamento de dependências
 type AuthorType uint8
 type MessageRole uint8
 type MessageContentType uint8
@@ -40,14 +31,12 @@ type ChatStatus uint8
 type ToolStatus uint8
 ```
 
----
-
-## 4. Estrutura de Envelopes do Protocolo e Exemplos JSON
+## 4. Envelope types
 
 ```go
 type RequestEnvelope struct {
     ProtocolVersion ProtocolVersion `json:"protocol_version"`
-    RequestID       string          `json:"request_id"` // UUID v4
+    RequestID       string          `json:"request_id"`
     ClientID        string          `json:"client_id"`
     Type            MessageType     `json:"type"`
     Payload         json.RawMessage `json:"payload"`
@@ -68,23 +57,22 @@ type ErrorInfo struct {
 }
 ```
 
----
+`RequestID` is a UUID used to correlate replies.
 
-## 5. Regras de Compatibilidade e Evolução do Protocolo
+## 5. Compatibility
 
-1. **Garantia de Payload Não-Nulo**: `Payload` é sempre serializado como `{}` caso a struct de entrada seja `nil`. Nunca produz `null`.
-2. **Eliminação de Redundância em Erros**: O `ResponseEnvelope` possui `Status ErrorCode`. O objeto interno `ErrorInfo` não duplica o código e contém apenas `message` e `details`.
-3. **Versões Incompatíveis**: Requisições com `protocol_version > ProtocolVersionCurrent` são rejeitadas com `ErrInvalidFormat (4000)`.
+1. The SDK serializes a nil input payload as `{}`.
+2. The numeric error code is in `status`. The `error` object contains `message` and optional `details`.
+3. Requests with protocol version zero or a version above `ProtocolVersionCurrent` return `ErrInvalidFormat (4000)`.
+4. Integration diagnostics are in English. Consumers use `status` to handle failures and provide their own localized UI text.
 
----
+## 6. Acceptance criteria
 
-## 6. Critérios de Aceite da Task
-
-- [ ] Pacote `sdk/ipc` compilando sem erros (`go build ./...`).
-- [ ] `go vet ./...` e `go test ./...` sem falhas em todo o repositório.
-- [ ] Enums de `MessageType` (`uint16`) e `ErrorCode` (`uint16`) com valores numéricos do PRD.
-- [ ] Enums de domínio próprios do SDK (`AuthorType`, `MessageRole`, `MessageContentType`, etc.) definidos no pacote.
-- [ ] Eliminação da redundância no `ErrorInfo` (somente `message` e `details`).
-- [ ] Garantia de que `Payload` nunca é `null` (fallback para `{}`).
-- [ ] Helpers `MarshalPayload`, `UnmarshalPayload`, `NewRequestEnvelope`, `NewResponseEnvelope` e `NewErrorResponseEnvelope` implementados.
-- [ ] 100% dos testes unitários de serialização JSON aprovados.
+- [ ] Build `sdk/ipc` with `go build ./...`.
+- [ ] Pass `go vet ./...` and `go test ./...` across the repository.
+- [ ] Define `MessageType` and `ErrorCode` as `uint16` enums with the specified numeric values.
+- [ ] Define independent SDK domain enums for authors, messages, chats, and tools.
+- [ ] Keep `ErrorInfo` to `message` and `details`.
+- [ ] Serialize nil payloads as `{}`.
+- [ ] Implement `MarshalPayload`, `UnmarshalPayload`, `NewRequestEnvelope`, `NewResponseEnvelope`, and `NewErrorResponseEnvelope`.
+- [ ] Pass all JSON serialization unit tests.

@@ -21,7 +21,7 @@ func newChatReplCmd() *cobra.Command {
 			if len(args) > 0 {
 				chatID = args[0]
 			} else {
-				// Cria um novo chat para a sessão REPL
+
 				payload := ipc.CreateChatRequest{Title: "Conversa Interativa CLI"}
 				resp, err := sendRPC(ipc.MsgCreateChat, globalClientID, payload)
 				if err != nil {
@@ -56,7 +56,6 @@ func newChatReplCmd() *cobra.Command {
 					continue
 				}
 
-				// Tratamento de comandos internos do REPL
 				switch input {
 				case "/quit", "/exit":
 					fmt.Println("Até logo!")
@@ -85,7 +84,6 @@ func newChatReplCmd() *cobra.Command {
 					continue
 				}
 
-				// 1. Registra a mensagem do usuário no chat
 				msgPayload := ipc.CreateMessageRequest{
 					ChatID:       chatID,
 					Content:      input,
@@ -101,13 +99,11 @@ func newChatReplCmd() *cobra.Command {
 					continue
 				}
 
-				// 2. Feedback Visual e acionamento da inferência de IA
 				fmt.Print("Jay  > pensando...")
 
 				procPayload := ipc.ProcessChatRequest{ChatID: chatID}
 				procResp, err := sendRPC(ipc.MsgProcessChat, globalClientID, procPayload)
 
-				// Limpa o indicador "pensando..."
 				fmt.Print("\rJay  > ")
 
 				if err != nil {

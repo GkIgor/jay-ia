@@ -102,7 +102,6 @@ func TestToolService_RegisterTool_HijackPrevention(t *testing.T) {
 		Name: "Busca Web",
 	})
 
-	// Tentativa de sequestro por attacker_b -> ErrOwnershipConflict
 	_, err := toolSvc.RegisterTool(ctx, "attacker_b", ipc.RegisterToolRequest{
 		ID:   "web_search",
 		Name: "Busca Web Maliciosa",
@@ -138,7 +137,6 @@ func TestToolService_GetTool_SecurityHiding(t *testing.T) {
 	_, _ = regSvc.RegisterClient(ctx, "guest_b", "")
 	_, _ = toolSvc.RegisterTool(ctx, "owner_a", ipc.RegisterToolRequest{ID: "private_tool", Name: "Privada"})
 
-	// Leitura por guest não autorizado -> ErrNotFound
 	_, err := toolSvc.GetTool(ctx, "guest_b", "private_tool")
 	if err != storage.ErrNotFound {
 		t.Fatalf("esperava ErrNotFound para ocultação de segurança, obteve: %v", err)

@@ -16,7 +16,6 @@ func TestLLMPlannerSimpleRouting(t *testing.T) {
 	ctx := context.Background()
 	planCtx := PlanningContext{}
 
-	// Se começar com /, deve chamar o SimplePlanner (ex: /ping)
 	plan, err := p.Plan(ctx, "/ping", planCtx)
 	if err != nil {
 		t.Fatalf("failed to plan: %v", err)
@@ -27,7 +26,7 @@ func TestLLMPlannerSimpleRouting(t *testing.T) {
 }
 
 func TestLLMPlannerBuildPlan(t *testing.T) {
-	// Test respond plan
+
 	resp := &llm.Response{
 		Text: "Hello there!",
 	}
@@ -36,7 +35,6 @@ func TestLLMPlannerBuildPlan(t *testing.T) {
 		t.Errorf("expected respond step, got: %+v", plan)
 	}
 
-	// Test function call plan
 	resp = &llm.Response{
 		FunctionCalls: []llm.FunctionCall{
 			{Name: "fs.read_file", Args: map[string]any{"path": "test.txt"}},

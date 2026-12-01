@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// AuthorType representa o tipo da entidade autora de uma mensagem.
 type AuthorType int
 
 const (
@@ -18,7 +17,6 @@ const (
 	AuthorSystem       AuthorType = 4
 )
 
-// MessageRole representa o papel da mensagem no diálogo.
 type MessageRole int
 
 const (
@@ -28,7 +26,6 @@ const (
 	RoleTool      MessageRole = 4
 )
 
-// MessageContentType representa a tipagem de conteúdo armazenado na mensagem.
 type MessageContentType int
 
 const (
@@ -39,7 +36,6 @@ const (
 	ContentTypeToolResult MessageContentType = 5
 )
 
-// MessageStatus representa os estados possíveis do ciclo de vida de uma mensagem.
 type MessageStatus int
 
 const (
@@ -48,7 +44,6 @@ const (
 	MessageDeleted MessageStatus = 3
 )
 
-// Message representa uma mensagem persistida no histórico de um Chat.
 type Message struct {
 	ID           string
 	ChatID       string
@@ -64,13 +59,10 @@ type Message struct {
 	UpdatedAt    string
 }
 
-// MessageRepository implementa as operações de persistência sobre a tabela `messages`.
 type MessageRepository struct {
 	db *sql.DB
 }
 
-// NewMessageRepository instancia o repositório de mensagens.
-// Retorna ErrNilDatabase se db for nil.
 func NewMessageRepository(db *sql.DB) (*MessageRepository, error) {
 	if db == nil {
 		return nil, ErrNilDatabase
@@ -78,9 +70,6 @@ func NewMessageRepository(db *sql.DB) (*MessageRepository, error) {
 	return &MessageRepository{db: db}, nil
 }
 
-// Create insere uma nova mensagem no banco de dados.
-// Se SequenceNo == 0, calcula e atribui atômica e transacionalmente MAX(sequence_no) + 1.
-// Se SequenceNo > 0 for fornecido e já existir no chat, retorna ErrAlreadyExists.
 func (r *MessageRepository) Create(msg Message) error {
 	if strings.TrimSpace(msg.ID) == "" || strings.TrimSpace(msg.ChatID) == "" || strings.TrimSpace(msg.AuthorID) == "" {
 		return ErrInvalidArgument
@@ -90,7 +79,6 @@ func (r *MessageRepository) Create(msg Message) error {
 		return ErrInvalidArgument
 	}
 
-	// Aplicação de valores padrão
 	if msg.Status == 0 {
 		msg.Status = MessageSent
 	}
@@ -100,26 +88,26 @@ func (r *MessageRepository) Create(msg Message) error {
 
 	tx, err := r.db.Begin()
 	if err != nil {
-		return fmt.Errorf("storage: falha ao iniciar transação no Create mensagem: %w", err)
+		return fmt.Errorf("storage: failed to start message creation transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	if msg.SequenceNo > 0 {
-		// Verifica duplicação para sequence_no explícito
+
 		var count int
 		err := tx.QueryRow(`SELECT COUNT(1) FROM messages WHERE chat_id = ? AND sequence_no = ?;`, msg.ChatID, msg.SequenceNo).Scan(&count)
 		if err != nil {
-			return fmt.Errorf("storage: falha ao verificar unicidade do sequence_no explícito: %w", err)
+			return fmt.Errorf("storage: failed to check explicit sequence_no for uniqueness: %w", err)
 		}
 		if count > 0 {
 			return ErrAlreadyExists
 		}
 	} else {
-		// Atribuição automática de sequence_no
+
 		var maxSeq int
 		err := tx.QueryRow(`SELECT COALESCE(MAX(sequence_no), 0) + 1 FROM messages WHERE chat_id = ?;`, msg.ChatID).Scan(&maxSeq)
 		if err != nil {
-			return fmt.Errorf("storage: falha ao calcular próximo sequence_no: %w", err)
+			return fmt.Errorf("storage: failed to calculate next sequence_no: %w", err)
 		}
 		msg.SequenceNo = maxSeq
 	}
@@ -134,14 +122,12 @@ func (r *MessageRepository) Create(msg Message) error {
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("storage: falha ao confirmar transação da mensagem: %w", err)
+		return fmt.Errorf("storage: failed to commit message transaction: %w", err)
 	}
 
 	return nil
 }
 
-// FindByID busca uma mensagem ativa ou editada pelo seu ID.
-// Retorna ErrNotFound se a mensagem não existir ou estiver com Soft Delete (status = MessageDeleted).
 func (r *MessageRepository) FindByID(id string) (*Message, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, ErrInvalidArgument
@@ -164,14 +150,12 @@ func (r *MessageRepository) FindByID(id string) (*Message, error) {
 		if err == sql.ErrNoRows {
 			return nil, ErrNotFound
 		}
-		return nil, fmt.Errorf("storage: falha ao buscar mensagem %s: %w", id, err)
+		return nil, fmt.Errorf("storage: failed to find message %s: %w", id, err)
 	}
 
 	return &msg, nil
 }
 
-// ListByChat retorna a lista de mensagens de um chat com sequence_no maior que sinceSequenceNo.
-// Suporta limitação de quantidade via limit (padrão 100, cap máximo de 500). Ordena por sequence_no ASC.
 func (r *MessageRepository) ListByChat(chatID string, sinceSequenceNo int, limit int) ([]*Message, error) {
 	if strings.TrimSpace(chatID) == "" {
 		return nil, ErrInvalidArgument
@@ -192,7 +176,7 @@ func (r *MessageRepository) ListByChat(chatID string, sinceSequenceNo int, limit
 	`
 	rows, err := r.db.Query(query, chatID, sinceSequenceNo, limit)
 	if err != nil {
-		return nil, fmt.Errorf("storage: falha ao listar mensagens do chat %s: %w", chatID, err)
+		return nil, fmt.Errorf("storage: failed to list messages for chat %s: %w", chatID, err)
 	}
 	defer rows.Close()
 
@@ -205,21 +189,18 @@ func (r *MessageRepository) ListByChat(chatID string, sinceSequenceNo int, limit
 			&msg.MetadataJSON, &msg.CreatedAt, &msg.UpdatedAt,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("storage: falha ao ler linha de mensagem: %w", err)
+			return nil, fmt.Errorf("storage: failed to scan message row: %w", err)
 		}
 		msgs = append(msgs, &msg)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("storage: erro durante iteração de mensagens: %w", err)
+		return nil, fmt.Errorf("storage: failed to iterate over message rows: %w", err)
 	}
 
 	return msgs, nil
 }
 
-// Update atualiza content, content_type e metadata_json de uma mensagem existente.
-// Transiciona o status de MessageSent (1) para MessageEdited (2).
-// Retorna ErrNotFound se a mensagem não existir ou já estiver soft-deleted.
 func (r *MessageRepository) Update(msg Message) error {
 	if strings.TrimSpace(msg.ID) == "" {
 		return ErrInvalidArgument
@@ -242,7 +223,7 @@ func (r *MessageRepository) Update(msg Message) error {
 
 	rows, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("storage: falha ao verificar linhas afetadas no update da mensagem: %w", err)
+		return fmt.Errorf("storage: failed to get rows affected by message update: %w", err)
 	}
 
 	if rows == 0 {
@@ -252,8 +233,6 @@ func (r *MessageRepository) Update(msg Message) error {
 	return nil
 }
 
-// Delete realiza o Soft Delete de uma mensagem configurando status = MessageDeleted (3) e atualizando updated_at.
-// É uma operação 100% idempotente: retorna nil se a mensagem já estiver deletada (status = 3) ou não existir.
 func (r *MessageRepository) Delete(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return ErrInvalidArgument
@@ -269,7 +248,6 @@ func (r *MessageRepository) Delete(id string) error {
 	return nil
 }
 
-// mapMessageError converte erros técnicos de banco em erros semânticos do recurso Message.
 func mapMessageError(err error) error {
 	techErr := translateSQLiteError(err)
 	switch {

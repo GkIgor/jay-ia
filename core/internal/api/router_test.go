@@ -123,7 +123,6 @@ func TestRouter_HandlerPanicIsolation(t *testing.T) {
 	reqEnv, _ := ipc.NewRequestEnvelope(ipc.MsgCreateChat, "client-1", nil)
 	rawBytes, _ := json.Marshal(reqEnv)
 
-	// Não deve dar panic nem derrubar o teste
 	respEnv := router.DispatchEnvelope(context.Background(), rawBytes)
 	if respEnv.Status != ipc.ErrInternalDatabase {
 		t.Fatalf("esperava Status ErrInternalDatabase (5000) ao capturar panic, obteve %d", respEnv.Status)
@@ -137,7 +136,7 @@ func TestRouter_DomainErrorMapping(t *testing.T) {
 	router := NewRouter()
 
 	router.Register(ipc.MsgGetChat, func(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {
-		// Handler retorna erro de domínio padrão em Go
+
 		return nil, storage.ErrNotFound
 	})
 
@@ -157,7 +156,6 @@ func TestRouter_OverwriteRegister(t *testing.T) {
 		return nil, errors.New("handler 1")
 	})
 
-	// Sobrescreve com o handler 2
 	router.Register(ipc.MsgCreateChat, func(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {
 		return ipc.NewResponseEnvelope(req.RequestID, req.Type, ipc.CreateChatResponse{
 			Chat: ipc.ChatDTO{Title: "Handler 2 Winner"},

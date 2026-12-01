@@ -73,7 +73,7 @@ func TestToolRepo_Register_Upsert_Update(t *testing.T) {
 
 	t2 := Tool{
 		ID:             "calculator",
-		RegistrationID: "reg-provider-1", // Mesmo proprietário -> Deve atualizar
+		RegistrationID: "reg-provider-1",
 		Name:           "Calculadora V2",
 		Description:    "Calcula expressões avançadas",
 		Version:        "2.0.0",
@@ -115,7 +115,6 @@ func TestToolRepo_Register_HijackPrevention(t *testing.T) {
 	}
 	_ = toolRepo.Register(tLegit)
 
-	// Invasor tenta re-registrar a ferramenta "shared_exec" sob o registration ID dele
 	tHijack := Tool{
 		ID:             "shared_exec",
 		RegistrationID: "reg-invasor",
@@ -127,7 +126,6 @@ func TestToolRepo_Register_HijackPrevention(t *testing.T) {
 		t.Fatalf("esperava ErrOwnershipConflict ao tentar re-registrar ferramenta sob outro proprietário, obteve: %v", err)
 	}
 
-	// Asserção dupla: confirma via FindByID que a ferramenta NADA alterou e continua com o dono legítimo
 	fetched, err := toolRepo.FindByID("shared_exec")
 	if err != nil {
 		t.Fatalf("falha ao buscar ferramenta no banco: %v", err)
@@ -185,7 +183,6 @@ func TestToolRepo_ListByRegistration(t *testing.T) {
 		t.Fatalf("esperava 2 ferramentas, obteve %d", len(tools))
 	}
 
-	// Deve ser ordenado por name ASC: Alpha Tool primeiro, depois Zebra Tool
 	if tools[0].Name != "Alpha Tool" || tools[1].Name != "Zebra Tool" {
 		t.Errorf("ordenação por name ASC incorreta: [%s, %s]", tools[0].Name, tools[1].Name)
 	}
@@ -223,7 +220,6 @@ func TestToolRepo_UpdateStatus_Success(t *testing.T) {
 	_ = regRepo.Create(Registration{ID: "reg-1", Status: RegistrationActive})
 	_ = toolRepo.Register(Tool{ID: "t-toggle", RegistrationID: "reg-1", Name: "Toggle Tool", Status: ToolAvailable})
 
-	// Disponível -> Desativada
 	if err := toolRepo.UpdateStatus("t-toggle", ToolDisabled); err != nil {
 		t.Fatalf("falha ao atualizar status para ToolDisabled: %v", err)
 	}
@@ -233,7 +229,6 @@ func TestToolRepo_UpdateStatus_Success(t *testing.T) {
 		t.Fatalf("esperava status ToolDisabled (2), obteve %d", fetched.Status)
 	}
 
-	// Desativada -> Reativada (Disponível)
 	if err := toolRepo.UpdateStatus("t-toggle", ToolAvailable); err != nil {
 		t.Fatalf("falha ao reativar para ToolAvailable: %v", err)
 	}
@@ -261,12 +256,10 @@ func TestToolRepo_Delete_Success_And_Idempotent(t *testing.T) {
 		t.Fatalf("esperava ErrNotFound no FindByID após Delete, obteve: %v", err)
 	}
 
-	// Segunda chamada de Delete deve ser idempotente
 	if err := toolRepo.Delete("t-del"); err != nil {
 		t.Fatalf("esperava nil na segunda chamada de Delete (idempotente), obteve: %v", err)
 	}
 
-	// Delete de ID inexistente também deve ser idempotente
 	if err := toolRepo.Delete("t-inexistente-que-nunca-existiu"); err != nil {
 		t.Fatalf("esperava nil ao deletar ID inexistente (idempotente), obteve: %v", err)
 	}
@@ -281,12 +274,10 @@ func TestToolRepo_CascadeOnRegistrationDelete(t *testing.T) {
 	_ = toolRepo.Register(Tool{ID: "t-child-1", RegistrationID: "reg-owner-to-del", Name: "Filha 1"})
 	_ = toolRepo.Register(Tool{ID: "t-child-2", RegistrationID: "reg-owner-to-del", Name: "Filha 2"})
 
-	// Exclui o Registration pai
 	if err := regRepo.Delete("reg-owner-to-del"); err != nil {
 		t.Fatalf("falha ao deletar registration pai: %v", err)
 	}
 
-	// As ferramentas filhas devem ser apagadas via SQL CASCADE
 	var count int
 	err := engine.DB().QueryRow(`SELECT COUNT(1) FROM tools WHERE registration_id = 'reg-owner-to-del';`).Scan(&count)
 	if err != nil {

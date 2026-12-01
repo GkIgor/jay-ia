@@ -13,7 +13,6 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// MessageStore define a interface do repositório de mensagens consumida pela camada de serviço.
 type MessageStore interface {
 	Create(msg storage.Message) error
 	FindByID(id string) (*storage.Message, error)
@@ -22,7 +21,6 @@ type MessageStore interface {
 	Delete(id string) error
 }
 
-// MessageService encapsula os casos de uso do ciclo de vida de mensagens e regras de autorização.
 type MessageService struct {
 	msgRepo   MessageStore
 	chatRepo  ChatStore
@@ -30,7 +28,6 @@ type MessageService struct {
 	evaluator *permission.Evaluator
 }
 
-// NewMessageService cria uma nova instância de MessageService.
 func NewMessageService(
 	msgRepo MessageStore,
 	chatRepo ChatStore,
@@ -38,7 +35,7 @@ func NewMessageService(
 	evaluator *permission.Evaluator,
 ) (*MessageService, error) {
 	if msgRepo == nil || chatRepo == nil || ruleRepo == nil || evaluator == nil {
-		return nil, errors.New("message_service: dependências nulas não são permitidas")
+		return nil, errors.New("message_service: dependencies must not be nil")
 	}
 	return &MessageService{
 		msgRepo:   msgRepo,
@@ -48,7 +45,6 @@ func NewMessageService(
 	}, nil
 }
 
-// CreateMessage insere uma mensagem no histórico de um Chat com incremento atômico de sequence_no.
 func (s *MessageService) CreateMessage(ctx context.Context, requesterID string, req ipc.CreateMessageRequest) (*storage.Message, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanChatID := strings.TrimSpace(req.ChatID)
@@ -62,7 +58,6 @@ func (s *MessageService) CreateMessage(ctx context.Context, requesterID string, 
 		cleanAuthorID = cleanReq
 	}
 
-	// 1. Autorização: Requer ActionWrite no chat
 	if err := s.authorizeChatAccess(ctx, cleanReq, cleanChatID, storage.ScopeMessages, storage.ActionWrite); err != nil {
 		return nil, err
 	}
@@ -100,7 +95,6 @@ func (s *MessageService) CreateMessage(ctx context.Context, requesterID string, 
 	return s.msgRepo.FindByID(msgID)
 }
 
-// UpdateMessage edita o conteúdo de uma mensagem existente. Requer autoria ou ActionWrite no chat.
 func (s *MessageService) UpdateMessage(ctx context.Context, requesterID string, messageID string, newContent string, metadataJSON string) (*storage.Message, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanID := strings.TrimSpace(messageID)
@@ -117,7 +111,6 @@ func (s *MessageService) UpdateMessage(ctx context.Context, requesterID string, 
 		return nil, storage.ErrNotFound
 	}
 
-	// Autorização: Autor da mensagem ou ActionWrite no chat
 	if cleanReq != msg.AuthorID {
 		if err := s.authorizeChatAccess(ctx, cleanReq, msg.ChatID, storage.ScopeMessages, storage.ActionWrite); err != nil {
 			return nil, err
@@ -137,7 +130,6 @@ func (s *MessageService) UpdateMessage(ctx context.Context, requesterID string, 
 	return s.msgRepo.FindByID(cleanID)
 }
 
-// DeleteMessage realiza o Soft Delete de uma mensagem (status = MessageDeleted). Requer autoria ou ActionAdmin no chat.
 func (s *MessageService) DeleteMessage(ctx context.Context, requesterID string, messageID string) error {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanID := strings.TrimSpace(messageID)
@@ -153,7 +145,6 @@ func (s *MessageService) DeleteMessage(ctx context.Context, requesterID string, 
 		return storage.ErrNotFound
 	}
 
-	// Autorização: Autor da mensagem ou ActionAdmin no chat (preserva a auditabilidade)
 	if cleanReq != msg.AuthorID {
 		if err := s.authorizeChatAccess(ctx, cleanReq, msg.ChatID, storage.ScopeMessages, storage.ActionAdmin); err != nil {
 			return err
@@ -163,7 +154,6 @@ func (s *MessageService) DeleteMessage(ctx context.Context, requesterID string, 
 	return s.msgRepo.Delete(cleanID)
 }
 
-// GetMessages retorna o histórico de mensagens de um chat no modelo Pull (sequence_no > sinceSequenceNo).
 func (s *MessageService) GetMessages(ctx context.Context, requesterID string, chatID string, sinceSequenceNo int, limit int) ([]*storage.Message, bool, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanChatID := strings.TrimSpace(chatID)
@@ -176,12 +166,10 @@ func (s *MessageService) GetMessages(ctx context.Context, requesterID string, ch
 		limit = 100
 	}
 
-	// Autorização: Requer ActionRead no chat
 	if err := s.authorizeChatAccess(ctx, cleanReq, cleanChatID, storage.ScopeMessages, storage.ActionRead); err != nil {
 		return nil, false, err
 	}
 
-	// Busca limit + 1 para calcular has_more
 	records, err := s.msgRepo.ListByChat(cleanChatID, sinceSequenceNo, limit+1)
 	if err != nil {
 		return nil, false, err
@@ -196,7 +184,6 @@ func (s *MessageService) GetMessages(ctx context.Context, requesterID string, ch
 	return records, hasMore, nil
 }
 
-// authorizeChatAccess é um helper interno que centraliza a verificação de acesso ao Chat pai.
 func (s *MessageService) authorizeChatAccess(ctx context.Context, requesterID string, chatID string, scope storage.RuleScope, action storage.PermissionAction) error {
 	chat, err := s.chatRepo.FindByID(chatID)
 	if err != nil {
@@ -224,7 +211,7 @@ func (s *MessageService) authorizeChatAccess(ctx context.Context, requesterID st
 	})
 	if err != nil || !allowed {
 		if action == storage.ActionRead {
-			return storage.ErrNotFound // Ocultação de segurança para leitura
+			return storage.ErrNotFound
 		}
 		return storage.ErrForbidden
 	}
@@ -232,7 +219,6 @@ func (s *MessageService) authorizeChatAccess(ctx context.Context, requesterID st
 	return nil
 }
 
-// generateMessageUUIDv4 gera um UUID v4 para identificação única de mensagens.
 func generateMessageUUIDv4() string {
 	var uuid [16]byte
 	_, err := rand.Read(uuid[:])

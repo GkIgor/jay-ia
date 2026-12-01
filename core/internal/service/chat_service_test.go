@@ -92,18 +92,15 @@ func TestChatService_DeleteChat_SoftDelete(t *testing.T) {
 	_, _ = regSvc.RegisterClient(ctx, "owner_a", "")
 	chat, _ := chatSvc.CreateChat(ctx, "owner_a", "Chat a Deletar", "")
 
-	// Exclui o chat
 	if err := chatSvc.DeleteChat(ctx, "owner_a", chat.ID); err != nil {
 		t.Fatalf("falha ao deletar chat: %v", err)
 	}
 
-	// Consulta subsequente deve retornar ErrNotFound
 	_, err := chatSvc.GetChat(ctx, "owner_a", chat.ID)
 	if err != storage.ErrNotFound {
 		t.Fatalf("esperava ErrNotFound para chat deletado, obteve: %v", err)
 	}
 
-	// Exclusão repetida deve retornar ErrNotFound
 	errRepeat := chatSvc.DeleteChat(ctx, "owner_a", chat.ID)
 	if errRepeat != storage.ErrNotFound {
 		t.Fatalf("esperava ErrNotFound em exclusão repetida, obteve: %v", errRepeat)
@@ -134,13 +131,11 @@ func TestChatService_GetChat_SecurityHiding(t *testing.T) {
 	_, _ = regSvc.RegisterClient(ctx, "guest_b", "")
 	chat, _ := chatSvc.CreateChat(ctx, "owner_a", "Chat Privado", "")
 
-	// Leitura pelo proprietário -> Sucesso
 	c, err := chatSvc.GetChat(ctx, "owner_a", chat.ID)
 	if err != nil || c.ID != chat.ID {
 		t.Fatalf("proprietário deveria conseguir ler o chat")
 	}
 
-	// Leitura por guest não autorizado -> ErrNotFound (Ocultação de Segurança)
 	_, err = chatSvc.GetChat(ctx, "guest_b", chat.ID)
 	if err != storage.ErrNotFound {
 		t.Fatalf("esperava ErrNotFound para ocultação de segurança, obteve: %v", err)
@@ -157,13 +152,11 @@ func TestChatService_ListChats_IncludeShared(t *testing.T) {
 	chat1, _ := chatSvc.CreateChat(ctx, "owner_1", "Chat do Owner 1", "")
 	chat2, _ := chatSvc.CreateChat(ctx, "client_2", "Chat do Client 2", "")
 
-	// Owner 1 compartilha seus chats com client_2
 	rulesPayload := []ipc.SharedRulePayload{
-		{TargetScope: 1, Pattern: chat1.ID, MatchType: 1, AllowedActions: 15}, // ScopeChats (1), MatchExact
+		{TargetScope: 1, Pattern: chat1.ID, MatchType: 1, AllowedActions: 15},
 	}
 	_, _ = regSvc.UpdateSharedRules(ctx, "owner_1", rulesPayload)
 
-	// client_2 lista com includeShared = true
 	list, err := chatSvc.ListChats(ctx, "client_2", true, 50)
 	if err != nil {
 		t.Fatalf("falha ao listar chats: %v", err)

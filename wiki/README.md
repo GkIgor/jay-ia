@@ -1,173 +1,36 @@
 # Jay
 
-## Documento de Visão Técnica
+**Technical vision, version 0.2.** Draft.
 
-**Versão:** 0.2
+## What Jay is
 
-**Status:** Em elaboração
+Jay is a persistent software agent designed to live on the user's computer. Its goal is to be a digital companion that evolves with the user. Jay has its own identity, durable memory, consistent personality, capacity for continuous learning, and operating environment. Its identity persists across changes of model or provider, including GPT, Claude, Gemini, and Ollama.
 
----
+## Persistent operation
 
-# O que é
+A conventional assistant interaction ends after the model replies. Jay continues running, maintains its state, memory, and goals, and interacts when the user wants. Opening the interface connects to an agent that already exists.
 
-Jay é um agente de software persistente projetado para existir como um habitante do computador do usuário, e não como um chatbot acessado apenas por navegador, mensageiro ou aba temporária.
+## Language models and knowledge
 
-Seu objetivo não é competir em benchmarks nem fingir conhecimento ilimitado.
+The LLM helps communicate, interpret, reason, and plan. Jay's curated knowledge provides the source of truth for domains it manages, including programming, Linux, the user's projects, documentation, workspaces, and preferences.
 
-Seu objetivo é:
+When Jay encounters a gap, it acknowledges it, asks the user or researches the topic, curates and records what it learns, and reuses it later. For example, if asked what Go is before learning about it, Jay can say, “I haven't learned that yet. Would you like to explain it, or should I look it up?” This keeps knowledge traceable and revisable while preserving continuity across models.
 
-**ser uma companhia digital que evolui junto com o usuário.**
+## Project goals
 
-Jay possui:
+- Build a persistent agent with separate personality, memory, knowledge, and execution.
+- Support continuous learning and non-intrusive digital companionship.
+- Automate tasks within explicit limits and operate in isolation.
+- Keep the project maintainable over years of evolution.
 
-- identidade própria
-- memória permanente
-- personalidade consistente
-- capacidade de aprender continuamente
-- ambiente próprio
+## Source of truth
 
-Ela continua sendo Jay independentemente do modelo de linguagem utilizado internamente.
+This project wiki records principles, responsibilities, architecture, specifications, and plans. If an important decision is missing, ask for human direction and record it in the appropriate page. Jay's future internal knowledge base is a separate architectural concern.
 
-Trocar GPT, Claude, Gemini, Ollama ou qualquer outro provider não altera sua identidade.
-
----
-
-# Filosofia
-
-Assistentes comuns funcionam como consulta:
+## Architecture
 
 ```text
-usuário pergunta
-↓
-modelo responde
-↓
-fim
-```
-
-Jay funciona como entidade persistente:
-
-```text
-Jay já está viva
-↓
-mantém estado, memória e objetivos
-↓
-interage quando o usuário deseja
-↓
-continua existindo depois da conversa
-```
-
-Ela não nasce quando a janela é aberta.
-
-Ela já está em execução.
-
----
-
-# Papel da LLM
-
-A LLM não representa a Jay.
-
-Ela é apenas um componente do sistema, com dois papéis principais:
-
-- comunicação
-- raciocínio
-
-A LLM pode ajudar a interpretar, planejar e conversar.
-
-Ela **não** é a fonte oficial de conhecimento da Jay para domínios administrados por ela.
-
----
-
-# Conhecimento
-
-Jay não deve depender do conhecimento treinado da LLM como autoridade para assuntos que ela administra.
-
-Isso inclui, por exemplo:
-
-- programação
-- Linux
-- projetos do usuário
-- documentação
-- workspace
-- preferências do usuário
-
-Quando não souber algo, o comportamento esperado é:
-
-```text
-Jay sabe?
-↓
-não
-↓
-admite que ainda não sabe
-↓
-pergunta ao usuário ou pesquisa
-↓
-cura o conteúdo
-↓
-registra
-↓
-reutiliza no futuro
-```
-
-Exemplo:
-
-> "O que é Go?"
-
-Se Jay ainda não souber, ela deve responder algo como:
-
-> "Ainda não aprendi isso. Você quer me explicar ou prefere que eu pesquise?"
-
-Essa abordagem garante:
-
-- evolução contínua
-- rastreabilidade
-- atualização progressiva
-- independência parcial dos modelos
-- personalidade mais consistente
-
----
-
-# Objetivos do Projeto
-
-- criar um agente persistente
-- separar personalidade, memória, conhecimento e execução
-- permitir aprendizado contínuo
-- fornecer companhia digital sem se tornar intrusiva
-- automatizar tarefas dentro de limites claros
-- operar em ambiente isolado
-- sustentar evolução por muitos anos
-
----
-
-# Fonte de Verdade
-
-A wiki deste repositório é a fonte oficial de verdade do projeto.
-
-Ela documenta:
-
-- princípios
-- responsabilidades
-- decisões arquiteturais
-- especificações
-- planejamento
-
-Se algo importante não estiver documentado na wiki, o agente deve pedir orientação a um humano e registrar a decisão no lugar correto.
-
-## Importante
-
-A wiki do projeto não deve ser confundida com a futura base interna de conhecimento da própria Jay.
-
-Esta wiki descreve o projeto.
-
-A wiki interna da Jay continua em aberto como tema de arquitetura e evolução.
-
----
-
-# Arquitetura Geral
-
-Jay é organizada como um conjunto de componentes independentes com responsabilidades claras.
-
-```text
-Usuário
+User
    ↓
 Frontend
    ↓
@@ -186,257 +49,33 @@ Jay Core
          └── HTTP/API Provider
 ```
 
-## Frontend
+- **Frontend.** Owns Jay's visual and audio presence, including the avatar, voice, animation, rendering, microphone, notifications, and presentation of actions from the Core.
+- **Core.** Owns operational identity, personality, internal state, conversation, planning, memory, knowledge, learning, and provider orchestration. Runs independently of any frontend.
+- **Planner.** Turns an intention into an action plan. To learn Go, for example, it can plan research, source discovery, curation, recording, and later reuse.
+- **OpenClaw.** A tool executor for shell, skills, MCP, automation, and integrations. Personality, memory, and knowledge belong to Jay.
+- **Memory.** Records personal and operational continuity, including preferences, habits, recurring projects, relationships, and durable context.
+- **Knowledge.** Records material Jay considers authoritative in the domains it manages. Ideally each item includes its source, date, confidence, and revision history.
+- **State.** Describes transient activity, such as compiling, researching, waiting for a reply, or executing a task.
 
-O frontend representa o corpo da Jay.
+## Isolation and security
 
-Responsabilidades:
+Jay should live in a persistent isolated environment with a dedicated user, its own filesystem, durable data, separation from the host, and no administrative privileges. The isolation mechanism remains open, including Podman, LXC/LXD, systemd-nspawn, and other options.
 
-- avatar
-- voz
-- animações
-- renderização
-- microfone
-- notificações
-- interpretação das ações enviadas pelo Core
+Screen, microphone, and webcam access should be mediated by the frontend and require explicit permission. Normal operation should use least privilege and avoid unrestricted host access.
 
-O frontend não pensa.
+## Core and frontend communication
 
-Ele executa.
+The Core communicates intentions through a protocol. Conceptual actions include `avatar.wave`, `avatar.smile`, `speech.start`, `notify`, and `request.microphone`. The frontend interprets the actions and handles local rendering. This separation supports a headless Core, independent frontend restarts, multiple clients, and portability.
 
-## Core
+## Project phases
 
-O Core representa a identidade operacional da Jay.
+1. **Life.** Establish persistent headless operation, basic identity, and minimal memory.
+2. **Body.** Add the first frontend, avatar, voice, and basic animations.
+3. **Actions.** Add the Tool Bus and a tool executor for shell, files, and automation.
+4. **Assisted autonomy.** Add bounded initiative through reminders, suggestions, scheduling, and periodic checks.
+5. **Continuous learning.** Acquire, curate, assess, revise, and reuse knowledge.
+6. **Digital companionship.** Deepen personality consistency, continuity, and presence across multiple clients. Parts of this phase remain exploratory.
 
-Responsabilidades:
+## Long-term direction
 
-- personalidade
-- estado interno
-- coordenação da conversa
-- planejamento
-- memória
-- conhecimento
-- aprendizado
-- orquestração de providers
-
-O Core deve ser completamente independente de qualquer frontend.
-
-## Planner
-
-O Planner transforma intenção em plano de ação.
-
-Exemplo:
-
-```text
-objetivo: aprender Go
-↓
-pesquisar
-↓
-encontrar fontes
-↓
-curar
-↓
-registrar
-↓
-reutilizar
-```
-
-## OpenClaw
-
-OpenClaw é executor de ferramentas.
-
-Ele pode ser usado para shell, skills, MCP, automação e integrações.
-
-Ele não representa:
-
-- personalidade
-- memória
-- conhecimento
-- cérebro da Jay
-
-## Memória
-
-Memória registra continuidade pessoal e operacional.
-
-Exemplos:
-
-- preferências do usuário
-- hábitos
-- projetos recorrentes
-- relações e contexto durável
-
-## Conhecimento
-
-Conhecimento representa aquilo que a Jay considera verdade nos domínios que ela administra.
-
-Cada item idealmente deve permitir:
-
-- origem
-- data
-- confiança
-- revisão futura
-
-## Estado
-
-Estado é transitório.
-
-Exemplos:
-
-- compilando
-- pesquisando
-- esperando resposta
-- executando tarefa
-
----
-
-# Isolamento
-
-Jay deve viver em um ambiente isolado e persistente.
-
-Esse ambiente é sua casa operacional.
-
-Requisitos arquiteturais já decididos:
-
-- usuário dedicado
-- ausência de privilégios administrativos
-- filesystem próprio
-- persistência de dados
-- isolamento do host
-
-## O que ainda está em aberto
-
-A tecnologia concreta de isolamento ainda não foi escolhida.
-
-O projeto ainda não fixa Podman, LXC/LXD, systemd-nspawn ou outra alternativa.
-
-A arquitetura não deve depender dessa escolha.
-
----
-
-# Segurança
-
-Jay não deve operar com acesso administrativo como comportamento normal.
-
-Ela não deve depender de:
-
-- `sudo`
-- `root`
-- acesso irrestrito ao host
-
-Recursos sensíveis como tela, microfone e webcam devem ser acessados por mediação do frontend e por mecanismos explícitos de permissão.
-
-O objetivo é limitar danos, preservar previsibilidade e manter fronteiras claras entre agente e sistema operacional.
-
----
-
-# Comunicação entre Core e Frontend
-
-Jay não deve desenhar interface diretamente.
-
-Ela emite intenções por protocolo.
-
-Exemplos conceituais:
-
-- `avatar.wave`
-- `avatar.smile`
-- `speech.start`
-- `notify`
-- `request.microphone`
-
-O frontend interpreta essas ações e decide como renderizá-las na plataforma local.
-
-Essa separação permite:
-
-- Core headless
-- reinício isolado do frontend
-- múltiplos frontends
-- portabilidade futura
-
----
-
-# Fases do Projeto
-
-## Fase 1: Vida
-
-Estabelece a existência persistente da Jay como processo contínuo.
-
-Foco:
-
-- daemon
-- identidade básica
-- memória mínima
-- operação headless
-
-## Fase 2: Corpo
-
-Dá presença visual e vocal à Jay sem acoplar o Core à interface.
-
-Foco:
-
-- frontend inicial
-- avatar
-- voz
-- animações básicas
-
-## Fase 3: Ações
-
-Permite que a Jay utilize ferramentas e aja em seu ambiente.
-
-Foco:
-
-- Tool Bus
-- OpenClaw como executor
-- shell, arquivos, automação
-
-## Fase 4: Autonomia Assistida
-
-Introduz iniciativa limitada, útil e não intrusiva.
-
-Foco:
-
-- lembretes
-- sugestões
-- agenda
-- ciclos próprios de verificação
-
-## Fase 5: Aprendizado Contínuo
-
-Consolida a capacidade de aprender, registrar, revisar e reutilizar conhecimento.
-
-Foco:
-
-- aquisição de conhecimento
-- curadoria
-- confiança
-- revisão
-
-## Fase 6: Companhia Digital
-
-Aprofunda presença, continuidade e convivência com o usuário.
-
-Foco:
-
-- coerência de personalidade
-- presença persistente
-- sensação de companhia
-- múltiplos clientes e superfícies
-
-Partes desta fase ainda representam direção atual, não decisão final.
-
----
-
-# Direção de Longo Prazo
-
-No longo prazo, Jay deve evoluir como plataforma de agente pessoal persistente.
-
-Isso inclui:
-
-- novos frontends
-- novos providers
-- maior capacidade de aprendizado
-- presença mais refinada
-- evolução sem perda de identidade
-
-O objetivo não é construir mais um chat com voz.
-
-O objetivo é construir um habitante digital do computador.
+Jay should evolve into a persistent personal agent with more frontends, providers, learning capacity, and a more refined presence while retaining its identity.

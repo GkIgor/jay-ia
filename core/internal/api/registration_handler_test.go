@@ -182,6 +182,7 @@ func TestRegistrationHandler_UpdateSharedRules_RPC(t *testing.T) {
 	_, _ = svc.RegisterClient(ctx, "owner_1", "")
 
 	reqPayload := ipc.UpdateSharedRulesRequest{
+		ExpectedRevision: "0",
 		Rules: []ipc.SharedRulePayload{
 			{TargetScope: 0, Pattern: "client_*", MatchType: 2, AllowedActions: 15},
 		},
@@ -201,5 +202,104 @@ func TestRegistrationHandler_UpdateSharedRules_RPC(t *testing.T) {
 	_ = ipc.UnmarshalPayload(respEnv.Payload, &rulesResp)
 	if rulesResp.AppliedRulesCount != 1 {
 		t.Errorf("esperava 1 regra aplicada, obteve %d", rulesResp.AppliedRulesCount)
+	}
+}
+
+func TestRegistrationHandler_ListSharedRulesReturnsOnlyRequestersRules(t *testing.T) {
+	router, svc := setupTestRPCEnvironment(t)
+	ctx := context.Background()
+	for _, id := range []string{"owner_1", "owner_2"} {
+		if _, err := svc.RegisterClient(ctx, id, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := ipc.SharedRulePayload{TargetScope: 2, Pattern: "allowed-client", MatchType: 1, AllowedActions: 1}
+	if _, err := svc.UpdateSharedRules(ctx, "owner_1", []ipc.SharedRulePayload{want}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		owner string
+		count int
+	}{
+		{"owner_1", 1},
+		{"owner_2", 0},
+	} {
+		req, err := ipc.NewRequestEnvelope(ipc.MsgListSharedRules, tc.owner, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp := router.DispatchEnvelope(ctx, raw)
+		if resp.Status != ipc.ErrSuccess {
+			t.Fatalf("listando %s: status %d", tc.owner, resp.Status)
+		}
+		var got ipc.ListSharedRulesResponse
+		if err := ipc.UnmarshalPayload(resp.Payload, &got); err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Rules) != tc.count || got.Rules == nil {
+			t.Fatalf("regras de %s: %+v", tc.owner, got.Rules)
+		}
+		if tc.count == 1 && got.Rules[0] != want {
+			t.Fatalf("regras de %s: %+v, esperava %+v", tc.owner, got.Rules[0], want)
+		}
+	}
+}
+
+func TestRegistrationHandler_StaleRulesCannotReplaceNewerRules(t *testing.T) {
+	router, svc := setupTestRPCEnvironment(t)
+	if _, err := svc.RegisterClient(context.Background(), "owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	dispatch := func(typ ipc.MessageType, payload any) *ipc.ResponseEnvelope {
+		t.Helper()
+		req, err := ipc.NewRequestEnvelope(typ, "owner", payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return router.DispatchEnvelope(context.Background(), raw)
+	}
+	rules := []ipc.SharedRulePayload{{Pattern: "cliente-a", MatchType: 1, AllowedActions: 1},
+		{Pattern: "cliente-b", MatchType: 1, AllowedActions: 1}}
+	initial := dispatch(ipc.MsgListSharedRules, nil)
+	var snapshot ipc.ListSharedRulesResponse
+	if err := ipc.UnmarshalPayload(initial.Payload, &snapshot); err != nil || snapshot.Revision != "0" {
+		t.Fatalf("revisão inicial: %+v, erro: %v", snapshot, err)
+	}
+	if resp := dispatch(ipc.MsgUpdateSharedRules, ipc.UpdateSharedRulesRequest{Rules: rules}); resp.Status != ipc.ErrInvalidFormat {
+		t.Fatalf("cliente sem revisão: %+v", resp)
+	}
+	first := dispatch(ipc.MsgUpdateSharedRules, ipc.UpdateSharedRulesRequest{
+		ExpectedRevision: snapshot.Revision, Rules: rules,
+	})
+	var saved ipc.UpdateSharedRulesResponse
+	if err := ipc.UnmarshalPayload(first.Payload, &saved); err != nil || first.Status != 0 || saved.Revision == "0" || saved.Revision == "" {
+		t.Fatalf("primeiro salvamento: %+v, revisão: %+v, erro: %v", first, saved, err)
+	}
+	if resp := dispatch(ipc.MsgUpdateSharedRules, ipc.UpdateSharedRulesRequest{
+		ExpectedRevision: snapshot.Revision, Rules: rules[:1],
+	}); resp.Status != ipc.ErrConflict {
+		t.Fatalf("atualização antiga: %+v", resp)
+	}
+	current := dispatch(ipc.MsgListSharedRules, nil)
+	if err := ipc.UnmarshalPayload(current.Payload, &snapshot); err != nil || snapshot.Revision != saved.Revision || len(snapshot.Rules) != 2 {
+		t.Fatalf("lista depois do conflito: %+v, erro: %v", snapshot, err)
+	}
+	if resp := dispatch(ipc.MsgUpdateSharedRules, ipc.UpdateSharedRulesRequest{
+		ExpectedRevision: snapshot.Revision, Rules: []ipc.SharedRulePayload{},
+	}); resp.Status != ipc.ErrSuccess {
+		t.Fatalf("remoção da lista atual: %+v", resp)
+	}
+	empty := dispatch(ipc.MsgListSharedRules, nil)
+	if err := ipc.UnmarshalPayload(empty.Payload, &snapshot); err != nil || snapshot.Revision != "0" || len(snapshot.Rules) != 0 {
+		t.Fatalf("lista depois da remoção: %+v, erro: %v", snapshot, err)
 	}
 }

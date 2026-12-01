@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// RuleScope representa o escopo de recursos afetados pela regra de compartilhamento.
 type RuleScope int
 
 const (
@@ -17,7 +16,6 @@ const (
 	ScopeTools    RuleScope = 3
 )
 
-// MatchType representa o algoritmo de casamento aplicado ao padrão (pattern).
 type MatchType int
 
 const (
@@ -27,7 +25,6 @@ const (
 	MatchRegex    MatchType = 4
 )
 
-// PermissionAction representa a máscara de bits das ações permitidas pela regra.
 type PermissionAction int
 
 const (
@@ -35,11 +32,9 @@ const (
 	ActionWrite   PermissionAction = 2
 	ActionExecute PermissionAction = 4
 	ActionAdmin   PermissionAction = 8
-	ActionAll     PermissionAction = 15 // (1 | 2 | 4 | 8)
+	ActionAll     PermissionAction = 15
 )
 
-// SharedRule representa uma regra de compartilhamento declarada por uma identidade lógica (Registration).
-// Persiste na tabela `shared_rules`.
 type SharedRule struct {
 	ID             int64
 	RegistrationID string
@@ -50,13 +45,10 @@ type SharedRule struct {
 	CreatedAt      string
 }
 
-// SharedRuleRepository implementa as operações de persistência sobre a tabela `shared_rules`.
 type SharedRuleRepository struct {
 	db *sql.DB
 }
 
-// NewSharedRuleRepository instancia o repositório de regras de compartilhamento.
-// Retorna ErrNilDatabase se db for nil.
 func NewSharedRuleRepository(db *sql.DB) (*SharedRuleRepository, error) {
 	if db == nil {
 		return nil, ErrNilDatabase
@@ -64,38 +56,69 @@ func NewSharedRuleRepository(db *sql.DB) (*SharedRuleRepository, error) {
 	return &SharedRuleRepository{db: db}, nil
 }
 
-// ReplaceRules substitui atomicamente todas as regras de compartilhamento associadas a um registrationID.
-// O parâmetro registrationID é a única fonte da verdade e sobrescreve o campo RegistrationID das structs.
-// Retorna a quantidade de regras aplicadas e nil em caso de sucesso.
 func (r *SharedRuleRepository) ReplaceRules(registrationID string, rules []SharedRule) (int, error) {
+	count, _, err := r.replaceRules(registrationID, rules, nil)
+	return count, err
+}
+
+func (r *SharedRuleRepository) ReplaceRulesIfRevision(registrationID string, rules []SharedRule, revision int64) (int, int64, error) {
+	return r.replaceRules(registrationID, rules, &revision)
+}
+
+func (r *SharedRuleRepository) replaceRules(registrationID string, rules []SharedRule, expected *int64) (int, int64, error) {
 	cleanRegID := strings.TrimSpace(registrationID)
 	if cleanRegID == "" {
-		return 0, ErrInvalidArgument
+		return 0, 0, ErrInvalidArgument
 	}
 
 	for _, rule := range rules {
 		if strings.TrimSpace(rule.Pattern) == "" {
-			return 0, ErrInvalidArgument
+			return 0, 0, ErrInvalidArgument
 		}
 	}
 
 	tx, err := r.db.Begin()
 	if err != nil {
-		return 0, fmt.Errorf("storage: falha ao iniciar transação no ReplaceRules: %w", err)
+		return 0, 0, fmt.Errorf("storage: failed to start sharing rule replacement transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// 1. Remove todas as regras anteriores do registro
-	_, err = tx.Exec(`DELETE FROM shared_rules WHERE registration_id = ?;`, cleanRegID)
+	deleteQuery := "DELETE FROM shared_rules WHERE registration_id = ?"
+	args := []any{cleanRegID}
+	if expected != nil {
+		// Check the revision in the first write so SQLite holds the write lock during the comparison.
+		deleteQuery += " AND ? = (SELECT COALESCE(MAX(id), 0) FROM shared_rules WHERE registration_id = ?)"
+		args = append(args, *expected, cleanRegID)
+	}
+	deleted, err := tx.Exec(deleteQuery, args...)
 	if err != nil {
-		return 0, mapSharedRuleError(err)
+		return 0, 0, mapSharedRuleError(err)
+	}
+	if expected != nil {
+		count, err := deleted.RowsAffected()
+		if err != nil {
+			return 0, 0, err
+		}
+		if *expected != 0 && count == 0 {
+			return 0, 0, ErrSharedRulesConflict
+		}
+		if *expected == 0 {
+			var current int64
+			err := tx.QueryRow("SELECT COALESCE(MAX(id), 0) FROM shared_rules WHERE registration_id = ?", cleanRegID).Scan(&current)
+			if err != nil {
+				return 0, 0, err
+			}
+			if current != 0 {
+				return 0, 0, ErrSharedRulesConflict
+			}
+		}
 	}
 
-	// 2. Insere a nova lista de regras
 	queryInsert := `
 		INSERT INTO shared_rules (registration_id, target_scope, pattern, match_type, allowed_actions)
 		VALUES (?, ?, ?, ?, ?);
 	`
+	var revision int64
 	for _, rule := range rules {
 		matchType := rule.MatchType
 		if matchType == 0 {
@@ -106,20 +129,23 @@ func (r *SharedRuleRepository) ReplaceRules(registrationID string, rules []Share
 			allowedActions = ActionRead
 		}
 
-		_, err := tx.Exec(queryInsert, cleanRegID, rule.TargetScope, strings.TrimSpace(rule.Pattern), matchType, allowedActions)
+		inserted, err := tx.Exec(queryInsert, cleanRegID, rule.TargetScope, strings.TrimSpace(rule.Pattern), matchType, allowedActions)
 		if err != nil {
-			return 0, mapSharedRuleError(err)
+			return 0, 0, mapSharedRuleError(err)
+		}
+		revision, err = inserted.LastInsertId()
+		if err != nil {
+			return 0, 0, err
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("storage: falha ao confirmar transação no ReplaceRules: %w", err)
+		return 0, 0, fmt.Errorf("storage: failed to commit sharing rule replacement transaction: %w", err)
 	}
 
-	return len(rules), nil
+	return len(rules), revision, nil
 }
 
-// ListByRegistration retorna todas as regras de compartilhamento pertencentes a uma identidade registrada, ordenadas por id ASC.
 func (r *SharedRuleRepository) ListByRegistration(registrationID string) ([]*SharedRule, error) {
 	cleanRegID := strings.TrimSpace(registrationID)
 	if cleanRegID == "" {
@@ -134,7 +160,7 @@ func (r *SharedRuleRepository) ListByRegistration(registrationID string) ([]*Sha
 	`
 	rows, err := r.db.Query(query, cleanRegID)
 	if err != nil {
-		return nil, fmt.Errorf("storage: falha ao listar regras de compartilhamento para %s: %w", cleanRegID, err)
+		return nil, fmt.Errorf("storage: failed to list sharing rules for %s: %w", cleanRegID, err)
 	}
 	defer rows.Close()
 
@@ -146,20 +172,18 @@ func (r *SharedRuleRepository) ListByRegistration(registrationID string) ([]*Sha
 			&rule.MatchType, &rule.AllowedActions, &rule.CreatedAt,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("storage: falha ao ler linha de regra de compartilhamento: %w", err)
+			return nil, fmt.Errorf("storage: failed to scan sharing rule row: %w", err)
 		}
 		rules = append(rules, &rule)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("storage: erro durante iteração de regras de compartilhamento: %w", err)
+		return nil, fmt.Errorf("storage: failed to iterate over sharing rule rows: %w", err)
 	}
 
 	return rules, nil
 }
 
-// DeleteByRegistration remove todas as regras de compartilhamento associadas a um registrationID.
-// É uma operação idempotente (retorna nil mesmo se nenhuma regra existia).
 func (r *SharedRuleRepository) DeleteByRegistration(registrationID string) error {
 	cleanRegID := strings.TrimSpace(registrationID)
 	if cleanRegID == "" {
@@ -175,7 +199,6 @@ func (r *SharedRuleRepository) DeleteByRegistration(registrationID string) error
 	return nil
 }
 
-// mapSharedRuleError converte erros técnicos de banco em erros semânticos do recurso SharedRule.
 func mapSharedRuleError(err error) error {
 	techErr := translateSQLiteError(err)
 	switch {

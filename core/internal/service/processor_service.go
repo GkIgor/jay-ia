@@ -19,7 +19,8 @@ const (
 	DefaultLLMTimeout   = 30 * time.Second
 )
 
-// ProcessorService orquestra o ciclo de inferência de IA (LLM) sobre o histórico de conversas dos chats.
+var ErrToolExecutionUnavailable = errors.New("tool execution is unavailable in this workflow")
+
 type ProcessorService struct {
 	msgRepo   MessageStore
 	chatRepo  ChatStore
@@ -30,7 +31,6 @@ type ProcessorService struct {
 	chatLocks sync.Map
 }
 
-// NewProcessorService instancia o serviço de processamento de chats com a IA.
 func NewProcessorService(
 	msgRepo MessageStore,
 	chatRepo ChatStore,
@@ -40,7 +40,7 @@ func NewProcessorService(
 	llmClient llm.Client,
 ) (*ProcessorService, error) {
 	if msgRepo == nil || chatRepo == nil || toolRepo == nil || ruleRepo == nil || evaluator == nil || llmClient == nil {
-		return nil, errors.New("processor_service: dependências nulas não são permitidas")
+		return nil, errors.New("processor_service: dependencies must not be nil")
 	}
 	return &ProcessorService{
 		msgRepo:   msgRepo,
@@ -52,7 +52,6 @@ func NewProcessorService(
 	}, nil
 }
 
-// ProcessChat executa um ciclo de inferência da LLM sobre um chat, persisto a resposta do assistente.
 func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, chatID string) (*storage.Message, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanChatID := strings.TrimSpace(chatID)
@@ -61,7 +60,6 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		return nil, storage.ErrInvalidArgument
 	}
 
-	// 1. Autorização & Validação Preliminar (Fora do Lock)
 	chat, err := s.chatRepo.FindByID(cleanChatID)
 	if err != nil {
 		return nil, storage.ErrNotFound
@@ -87,13 +85,11 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		}
 	}
 
-	// 2. Adquisição do Mutex por Chat para serialização da inferência naquele chatID
 	lockVal, _ := s.chatLocks.LoadOrStore(cleanChatID, &sync.Mutex{})
 	chatMutex := lockVal.(*sync.Mutex)
 	chatMutex.Lock()
 	defer chatMutex.Unlock()
 
-	// 3. Carrega Histórico Recente de Mensagens
 	history, err := s.msgRepo.ListByChat(cleanChatID, 0, DefaultHistoryLimit)
 	if err != nil {
 		return nil, err
@@ -101,7 +97,6 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 
 	llmHistory := toLLMMessages(history)
 
-	// 4. Consulta e Mapeamento de Ferramentas Autorizadas para o Requisitante
 	candidateTools, err := s.toolRepo.ListAvailable()
 	if err != nil {
 		candidateTools = []*storage.Tool{}
@@ -133,21 +128,22 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 
 	llmTools := toLLMTools(authorizedTools)
 
-	// 5. Aplicação de Contexto com Timeout Padrão
 	procCtx, cancel := context.WithTimeout(ctx, DefaultLLMTimeout)
 	defer cancel()
 
-	// 6. Invocação da LLM
 	resp, err := s.llmClient.GenerateContent(procCtx, llmHistory, llmTools)
 	if err != nil {
 		return nil, err
 	}
 
-	if resp == nil || strings.TrimSpace(resp.Text) == "" {
-		return nil, errors.New("processor_service: LLM não retornou conteúdo de texto")
+	if resp != nil && len(resp.FunctionCalls) > 0 {
+		return nil, ErrToolExecutionUnavailable
 	}
 
-	// 7. Persistência da Resposta do Assistente
+	if resp == nil || strings.TrimSpace(resp.Text) == "" {
+		return nil, errors.New("processor_service: LLM returned no text content")
+	}
+
 	msgID := generateMessageUUIDv4()
 	agentMsg := storage.Message{
 		ID:           msgID,
@@ -162,14 +158,13 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 	}
 
 	if err := s.msgRepo.Create(agentMsg); err != nil {
-		// Ausência de transação distribuída: loga e propaga a falha de escrita local
+
 		return nil, err
 	}
 
 	return s.msgRepo.FindByID(msgID)
 }
 
-// toLLMMessages converte o histórico do banco storage.Message em []llm.Message para a LLM.
 func toLLMMessages(records []*storage.Message) []llm.Message {
 	result := make([]llm.Message, 0, len(records))
 	for _, rec := range records {
@@ -194,7 +189,6 @@ func toLLMMessages(records []*storage.Message) []llm.Message {
 	return result
 }
 
-// toLLMTools converte entidades storage.Tool em []tools.Definition para o cliente LLM.
 func toLLMTools(records []*storage.Tool) []tools.Definition {
 	result := make([]tools.Definition, 0, len(records))
 	for _, t := range records {

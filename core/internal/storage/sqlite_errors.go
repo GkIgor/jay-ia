@@ -2,7 +2,6 @@ package storage
 
 import "strings"
 
-// translateSQLiteError mapeia erros do driver modernc.org/sqlite para erros técnicos genéricos de infraestrutura.
 func translateSQLiteError(err error) error {
 	if err == nil {
 		return nil

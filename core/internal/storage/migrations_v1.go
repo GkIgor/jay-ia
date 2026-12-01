@@ -1,10 +1,7 @@
 package storage
 
-// migrationV1DDLs contém todas as instruções DDL da versão 1 do esquema do Jay Core.
-// Estas strings são imutáveis após a versão 1 ser marcada como concluída.
-// Alterações futuras devem ser feitas através de um novo slice migrationV2DDLs.
 var migrationV1DDLs = []string{
-	// Tabela: registrations (Identidades Lógicas)
+
 	`CREATE TABLE IF NOT EXISTS registrations (
 		id TEXT PRIMARY KEY NOT NULL,
 		metadata_json TEXT NOT NULL DEFAULT '{}',
@@ -13,7 +10,6 @@ var migrationV1DDLs = []string{
 		updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 	);`,
 
-	// Tabela: shared_rules (Regras de Compartilhamento)
 	`CREATE TABLE IF NOT EXISTS shared_rules (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		registration_id TEXT NOT NULL,
@@ -25,7 +21,6 @@ var migrationV1DDLs = []string{
 		FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE
 	);`,
 
-	// Tabela: chats (Conversas)
 	`CREATE TABLE IF NOT EXISTS chats (
 		id TEXT PRIMARY KEY NOT NULL,
 		owner_registration_id TEXT NOT NULL,
@@ -37,7 +32,6 @@ var migrationV1DDLs = []string{
 		FOREIGN KEY (owner_registration_id) REFERENCES registrations(id) ON DELETE RESTRICT
 	);`,
 
-	// Tabela: messages (Mensagens com Autoria Composta)
 	`CREATE TABLE IF NOT EXISTS messages (
 		id TEXT PRIMARY KEY NOT NULL,
 		chat_id TEXT NOT NULL,
@@ -54,7 +48,6 @@ var migrationV1DDLs = []string{
 		FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
 	);`,
 
-	// Tabela: tools (Ferramentas Versionadas - SemVer via campo version)
 	`CREATE TABLE IF NOT EXISTS tools (
 		id TEXT PRIMARY KEY NOT NULL,
 		registration_id TEXT NOT NULL,
@@ -68,7 +61,6 @@ var migrationV1DDLs = []string{
 		FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE
 	);`,
 
-	// Tabela: voice_sessions (Sessões de Voz)
 	`CREATE TABLE IF NOT EXISTS voice_sessions (
 		id TEXT PRIMARY KEY NOT NULL,
 		chat_id TEXT NOT NULL,
@@ -82,7 +74,6 @@ var migrationV1DDLs = []string{
 		FOREIGN KEY (chat_id) REFERENCES chats(id) ON DELETE CASCADE
 	);`,
 
-	// Índices de Desempenho
 	`CREATE INDEX IF NOT EXISTS idx_shared_rules_reg ON shared_rules(registration_id);`,
 	`CREATE INDEX IF NOT EXISTS idx_chats_owner ON chats(owner_registration_id);`,
 	`CREATE INDEX IF NOT EXISTS idx_messages_chat_seq ON messages(chat_id, sequence_no ASC);`,

@@ -5,7 +5,6 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// toChatDTO converte uma entidade storage.Chat em DTO do SDK IPC.
 func toChatDTO(chat *storage.Chat, requesterID string) ipc.ChatDTO {
 	if chat == nil {
 		return ipc.ChatDTO{}
@@ -22,7 +21,6 @@ func toChatDTO(chat *storage.Chat, requesterID string) ipc.ChatDTO {
 	}
 }
 
-// toChatDTOs converte uma lista de entidades storage.Chat em lista de DTOs IPC.
 func toChatDTOs(chats []*storage.Chat, requesterID string) []ipc.ChatDTO {
 	dtos := make([]ipc.ChatDTO, 0, len(chats))
 	for _, chat := range chats {

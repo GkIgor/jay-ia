@@ -1,7 +1,5 @@
 package ipc
 
-// DTOs de Domínio (Transferência de Recursos)
-
 type RegistrationDTO struct {
 	ID           string `json:"id"`
 	Status       int    `json:"status"`
@@ -47,10 +45,6 @@ type ToolDTO struct {
 	CreatedAt      string     `json:"created_at,omitempty"`
 	UpdatedAt      string     `json:"updated_at,omitempty"`
 }
-
-// Payloads Específicos por Comando
-
-// --- Registros ---
 
 type RegisterClientRequest struct {
 	ClientID string `json:"client_id"`
@@ -105,14 +99,19 @@ type SharedRulePayload struct {
 }
 
 type UpdateSharedRulesRequest struct {
-	Rules []SharedRulePayload `json:"rules"`
+	ExpectedRevision string              `json:"expected_revision"`
+	Rules            []SharedRulePayload `json:"rules"`
 }
 
 type UpdateSharedRulesResponse struct {
-	AppliedRulesCount int `json:"applied_rules_count"`
+	AppliedRulesCount int    `json:"applied_rules_count"`
+	Revision          string `json:"revision"`
 }
 
-// --- Chats ---
+type ListSharedRulesResponse struct {
+	Revision string              `json:"revision"`
+	Rules    []SharedRulePayload `json:"rules"`
+}
 
 type CreateChatRequest struct {
 	Title    string `json:"title"`
@@ -157,8 +156,6 @@ type ListChatsResponse struct {
 	Chats []ChatDTO `json:"chats"`
 	Total int       `json:"total"`
 }
-
-// --- Mensagens & Processamento ---
 
 type CreateMessageRequest struct {
 	ChatID       string             `json:"chat_id"`
@@ -214,8 +211,6 @@ type GetMessagesResponse struct {
 	HasMore  bool         `json:"has_more"`
 }
 
-// --- Ferramentas ---
-
 type RegisterToolRequest struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -251,8 +246,6 @@ type ListToolsRequest struct {
 type ListToolsResponse struct {
 	Tools []ToolDTO `json:"tools"`
 }
-
-// Estruturas genéricas legadas mantidas para retrocompatibilidade simples
 
 type Message struct {
 	Type    string `json:"type"`

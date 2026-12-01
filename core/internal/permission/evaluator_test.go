@@ -14,13 +14,12 @@ func TestEvaluator_OwnershipRule(t *testing.T) {
 
 	req := AccessRequest{
 		RequesterID:     "user-1",
-		ResourceOwnerID: "user-1", // Proprietário == Requisitante
+		ResourceOwnerID: "user-1",
 		TargetScope:     storage.ScopeChats,
 		ResourceID:      "chat-123",
 		RequestedAction: storage.ActionAdmin,
 	}
 
-	// Mesmo sem regras cadastradas (slice nil), deve retornar true imediatamente
 	allowed, err := eval.Evaluate(nil, req)
 	if err != nil {
 		t.Fatalf("falha ao avaliar permissão do proprietário: %v", err)
@@ -41,7 +40,6 @@ func TestEvaluator_DefaultDeny(t *testing.T) {
 		RequestedAction: storage.ActionRead,
 	}
 
-	// Sem regras fornecidas
 	allowed, err := eval.Evaluate([]*storage.SharedRule{}, req)
 	if err != nil {
 		t.Fatalf("falha ao avaliar requisição: %v", err)
@@ -166,7 +164,7 @@ func TestEvaluator_MatchRegex_InvalidSyntax(t *testing.T) {
 		{
 			RegistrationID: "user-owner",
 			TargetScope:    storage.ScopeChats,
-			Pattern:        `[invalid_regex(`, // Expressão regular malformada
+			Pattern:        `[invalid_regex(`,
 			MatchType:      storage.MatchRegex,
 			AllowedActions: storage.ActionRead,
 		},
@@ -180,7 +178,6 @@ func TestEvaluator_MatchRegex_InvalidSyntax(t *testing.T) {
 		RequestedAction: storage.ActionRead,
 	}
 
-	// Não deve dar panic nem erro crítico; deve ignorar a regra e aplicar Default Deny
 	allowed, err := eval.Evaluate(rules, req)
 	if err != nil {
 		t.Fatalf("não esperava erro ao processar regex inválida: %v", err)
@@ -204,7 +201,7 @@ func TestEvaluator_FirstMatchShortCircuit(t *testing.T) {
 		{
 			RegistrationID: "user-owner",
 			TargetScope:    storage.ScopeAll,
-			Pattern:        "[broken_regex", // Regra seguinte quebrada
+			Pattern:        "[broken_regex",
 			MatchType:      storage.MatchRegex,
 			AllowedActions: storage.ActionAll,
 		},
@@ -233,7 +230,7 @@ func TestEvaluator_ActionBitmask_Denied(t *testing.T) {
 			TargetScope:    storage.ScopeChats,
 			Pattern:        "chat-1",
 			MatchType:      storage.MatchExact,
-			AllowedActions: storage.ActionRead, // Apenas leitura
+			AllowedActions: storage.ActionRead,
 		},
 	}
 
@@ -242,7 +239,7 @@ func TestEvaluator_ActionBitmask_Denied(t *testing.T) {
 		ResourceOwnerID: "user-owner",
 		TargetScope:     storage.ScopeChats,
 		ResourceID:      "chat-1",
-		RequestedAction: storage.ActionWrite, // Solicita escrita
+		RequestedAction: storage.ActionWrite,
 	}
 
 	allowed, err := eval.Evaluate(rules, req)
@@ -260,7 +257,7 @@ func TestEvaluator_ScopeFilter(t *testing.T) {
 	rules := []*storage.SharedRule{
 		{
 			RegistrationID: "user-owner",
-			TargetScope:    storage.ScopeChats, // Apenas chats
+			TargetScope:    storage.ScopeChats,
 			Pattern:        "item-1",
 			MatchType:      storage.MatchExact,
 			AllowedActions: storage.ActionAll,
@@ -270,7 +267,7 @@ func TestEvaluator_ScopeFilter(t *testing.T) {
 	req := AccessRequest{
 		RequesterID:     "user-guest",
 		ResourceOwnerID: "user-owner",
-		TargetScope:     storage.ScopeMessages, // Solicitando mensagens
+		TargetScope:     storage.ScopeMessages,
 		ResourceID:      "item-1",
 		RequestedAction: storage.ActionRead,
 	}
@@ -290,7 +287,7 @@ func TestEvaluator_ScopeAll(t *testing.T) {
 	rules := []*storage.SharedRule{
 		{
 			RegistrationID: "user-owner",
-			TargetScope:    storage.ScopeAll, // Escopo global
+			TargetScope:    storage.ScopeAll,
 			Pattern:        "shared-*",
 			MatchType:      storage.MatchWildcard,
 			AllowedActions: storage.ActionRead,

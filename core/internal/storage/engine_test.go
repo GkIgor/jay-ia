@@ -29,12 +29,10 @@ func TestStorageEngine_OpenClose_Idempotency(t *testing.T) {
 		t.Fatalf("falha no NewStorageEngine: %v", err)
 	}
 
-	// 1. Estado inicial antes do Open
 	if engine.DB() != nil {
 		t.Fatalf("esperava DB() == nil antes do Open()")
 	}
 
-	// 2. Primeiro Open()
 	if err := engine.Open(); err != nil {
 		t.Fatalf("falha no primeiro Open(): %v", err)
 	}
@@ -42,12 +40,10 @@ func TestStorageEngine_OpenClose_Idempotency(t *testing.T) {
 		t.Fatalf("esperava DB() != nil após Open()")
 	}
 
-	// 3. Segundo Open() (Idempotência)
 	if err := engine.Open(); err != nil {
 		t.Fatalf("esperava nil no segundo Open(), obteve: %v", err)
 	}
 
-	// 4. Primeiro Close()
 	if err := engine.Close(); err != nil {
 		t.Fatalf("falha no primeiro Close(): %v", err)
 	}
@@ -55,7 +51,6 @@ func TestStorageEngine_OpenClose_Idempotency(t *testing.T) {
 		t.Fatalf("esperava DB() == nil após Close()")
 	}
 
-	// 5. Segundo Close() (Idempotência)
 	if err := engine.Close(); err != nil {
 		t.Fatalf("esperava nil no segundo Close(), obteve: %v", err)
 	}
@@ -70,7 +65,6 @@ func TestStorageEngine_Reopen(t *testing.T) {
 		t.Fatalf("falha no NewStorageEngine: %v", err)
 	}
 
-	// Ciclo 1: Open -> Close
 	if err := engine.Open(); err != nil {
 		t.Fatalf("falha no primeiro Open(): %v", err)
 	}
@@ -78,7 +72,6 @@ func TestStorageEngine_Reopen(t *testing.T) {
 		t.Fatalf("falha no primeiro Close(): %v", err)
 	}
 
-	// Ciclo 2: Re-Open -> Re-Close
 	if err := engine.Open(); err != nil {
 		t.Fatalf("falha no segundo Open() após Close(): %v", err)
 	}
@@ -103,7 +96,6 @@ func TestStorageEngine_PragmasValidation(t *testing.T) {
 
 	db := engine.DB()
 
-	// Validar Foreign Keys == 1
 	var fk int
 	if err := db.QueryRow("PRAGMA foreign_keys;").Scan(&fk); err != nil {
 		t.Fatalf("falha ao consultar PRAGMA foreign_keys: %v", err)
@@ -112,7 +104,6 @@ func TestStorageEngine_PragmasValidation(t *testing.T) {
 		t.Fatalf("esperava foreign_keys == 1, obteve: %d", fk)
 	}
 
-	// Validar Busy Timeout == 5000
 	var timeout int
 	if err := db.QueryRow("PRAGMA busy_timeout;").Scan(&timeout); err != nil {
 		t.Fatalf("falha ao consultar PRAGMA busy_timeout: %v", err)
@@ -121,7 +112,6 @@ func TestStorageEngine_PragmasValidation(t *testing.T) {
 		t.Fatalf("esperava busy_timeout == 5000, obteve: %d", timeout)
 	}
 
-	// Validar Journal Mode
 	var journalMode string
 	if err := db.QueryRow("PRAGMA journal_mode;").Scan(&journalMode); err != nil {
 		t.Fatalf("falha ao consultar PRAGMA journal_mode: %v", err)

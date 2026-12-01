@@ -13,7 +13,6 @@ import (
 	"github.com/GkIgor/jay-ia/core/internal/storage"
 )
 
-// ChatStore define a interface do repositório de chats consumida pela camada de serviço.
 type ChatStore interface {
 	Create(chat storage.Chat) error
 	FindByID(id string) (*storage.Chat, error)
@@ -22,7 +21,6 @@ type ChatStore interface {
 	Delete(id string) error
 }
 
-// ChatService encapsula os casos de uso de domínio e regras de autorização do módulo de Chats.
 type ChatService struct {
 	chatRepo  ChatStore
 	regRepo   RegistrationStore
@@ -30,7 +28,6 @@ type ChatService struct {
 	evaluator *permission.Evaluator
 }
 
-// NewChatService cria uma nova instância de ChatService.
 func NewChatService(
 	chatRepo ChatStore,
 	regRepo RegistrationStore,
@@ -38,7 +35,7 @@ func NewChatService(
 	evaluator *permission.Evaluator,
 ) (*ChatService, error) {
 	if chatRepo == nil || regRepo == nil || ruleRepo == nil || evaluator == nil {
-		return nil, errors.New("chat_service: dependências nulas não são permitidas")
+		return nil, errors.New("chat_service: dependencies must not be nil")
 	}
 	return &ChatService{
 		chatRepo:  chatRepo,
@@ -48,7 +45,6 @@ func NewChatService(
 	}, nil
 }
 
-// CreateChat cria um novo chat para o proprietário especificado com UUID v4 gerado.
 func (s *ChatService) CreateChat(ctx context.Context, ownerRegistrationID string, title string, metadataJSON string) (*storage.Chat, error) {
 	cleanOwner := strings.TrimSpace(ownerRegistrationID)
 	cleanTitle := strings.TrimSpace(title)
@@ -78,7 +74,6 @@ func (s *ChatService) CreateChat(ctx context.Context, ownerRegistrationID string
 	return s.chatRepo.FindByID(chatID)
 }
 
-// DeleteChat executa o Soft Delete em um chat. Apenas o proprietário ou autorizado com ActionAdmin pode deletar.
 func (s *ChatService) DeleteChat(ctx context.Context, requesterID string, chatID string) error {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanID := strings.TrimSpace(chatID)
@@ -114,7 +109,6 @@ func (s *ChatService) DeleteChat(ctx context.Context, requesterID string, chatID
 	return s.chatRepo.Delete(cleanID)
 }
 
-// RenameChat atualiza o título de um chat existente. Requer autorização ActionWrite se não for o proprietário.
 func (s *ChatService) RenameChat(ctx context.Context, requesterID string, chatID string, newTitle string) (*storage.Chat, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanID := strings.TrimSpace(chatID)
@@ -156,7 +150,6 @@ func (s *ChatService) RenameChat(ctx context.Context, requesterID string, chatID
 	return s.chatRepo.FindByID(cleanID)
 }
 
-// GetChat busca os detalhes de um chat por ID. Retorna ErrNotFound em caso de não autorização (Ocultação de Segurança).
 func (s *ChatService) GetChat(ctx context.Context, requesterID string, chatID string) (*storage.Chat, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanID := strings.TrimSpace(chatID)
@@ -185,7 +178,7 @@ func (s *ChatService) GetChat(ctx context.Context, requesterID string, chatID st
 			RequestedAction: storage.ActionRead,
 		})
 		if err != nil || !allowed {
-			// Ocultação de Segurança: retorna ErrNotFound para não vazamento de recurso
+
 			return nil, storage.ErrNotFound
 		}
 	}
@@ -193,8 +186,6 @@ func (s *ChatService) GetChat(ctx context.Context, requesterID string, chatID st
 	return chat, nil
 }
 
-// ListChats retorna os chats pertencentes ao requisitante e opcionalmente chats compartilhados autorizados.
-// Resultados são ordenados por created_at DESC.
 func (s *ChatService) ListChats(ctx context.Context, requesterID string, includeShared bool, limit int) ([]*storage.Chat, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	if cleanReq == "" {
@@ -204,7 +195,6 @@ func (s *ChatService) ListChats(ctx context.Context, requesterID string, include
 		limit = 50
 	}
 
-	// 1. Busca chats próprios ativos
 	ownChats, err := s.chatRepo.ListByOwner(cleanReq, storage.ChatFilterActiveOnly)
 	if err != nil {
 		return nil, err
@@ -217,7 +207,6 @@ func (s *ChatService) ListChats(ctx context.Context, requesterID string, include
 		}
 	}
 
-	// 2. Se includeShared == true, busca chats de outros proprietários com permissão ActionRead
 	if includeShared {
 		allRegs, err := s.regRepo.List()
 		if err == nil {
@@ -254,18 +243,15 @@ func (s *ChatService) ListChats(ctx context.Context, requesterID string, include
 		}
 	}
 
-	// 3. Converte o mapa consolidado em slice
 	result := make([]*storage.Chat, 0, len(chatsMap))
 	for _, c := range chatsMap {
 		result = append(result, c)
 	}
 
-	// 4. Ordena por created_at DESC (mais recente primeiro)
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].CreatedAt > result[j].CreatedAt
 	})
 
-	// 5. Trunca para o limite solicitado
 	if len(result) > limit {
 		result = result[:limit]
 	}
@@ -273,7 +259,6 @@ func (s *ChatService) ListChats(ctx context.Context, requesterID string, include
 	return result, nil
 }
 
-// generateUUIDv4 gera um identificador no formato UUID v4.
 func generateUUIDv4() string {
 	var uuid [16]byte
 	_, err := rand.Read(uuid[:])

@@ -14,20 +14,16 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// Handler representa a função de processamento de um comando específico do protocolo IPC.
 type Handler func(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error)
 
-// Middleware encapsula e decora a execução de um Handler.
 type Middleware func(next Handler) Handler
 
-// Router gerencia o registro, middlewares e despacho de requisições IPC.
 type Router struct {
 	handlers    map[ipc.MessageType]Handler
 	middlewares []Middleware
 	mu          sync.RWMutex
 }
 
-// NewRouter instancia um novo Roteador RPC.
 func NewRouter() *Router {
 	return &Router{
 		handlers:    make(map[ipc.MessageType]Handler),
@@ -35,40 +31,36 @@ func NewRouter() *Router {
 	}
 }
 
-// Use adiciona um ou mais middlewares globais ao Roteador.
 func (r *Router) Use(middlewares ...Middleware) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.middlewares = append(r.middlewares, middlewares...)
 }
 
-// Register associa um Handler a um MessageType.
-// Se o comando já estiver cadastrado, sobrescreve o handler anterior (last write wins).
 func (r *Router) Register(msgType ipc.MessageType, handler Handler) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.handlers[msgType] = handler
 }
 
-// DispatchEnvelope processa o frame bruto de requisição e retorna um *ipc.ResponseEnvelope estruturado.
 func (r *Router) DispatchEnvelope(ctx context.Context, rawRequest []byte) *ipc.ResponseEnvelope {
 	if len(rawRequest) == 0 {
-		return ipc.NewErrorResponseEnvelope("", 0, ipc.ErrInvalidFormat, "envelope de requisição vazio", "")
+		return ipc.NewErrorResponseEnvelope("", 0, ipc.ErrInvalidFormat, "empty request envelope", "")
 	}
 
 	var req ipc.RequestEnvelope
 	if err := json.Unmarshal(rawRequest, &req); err != nil {
-		return ipc.NewErrorResponseEnvelope("", 0, ipc.ErrInvalidFormat, "formato JSON inválido", err.Error())
+		return ipc.NewErrorResponseEnvelope("", 0, ipc.ErrInvalidFormat, "invalid JSON", err.Error())
 	}
 
 	if err := ipc.ValidateRequestEnvelope(&req); err != nil {
 		switch {
 		case errors.Is(err, ipc.ErrInvalidProtocolVersion):
-			return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, "versão do protocolo não suportada", err.Error())
+			return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, "unsupported protocol version", err.Error())
 		case errors.Is(err, ipc.ErrMissingRequestID), errors.Is(err, ipc.ErrMissingClientID):
-			return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, "request_id e client_id são obrigatórios", err.Error())
+			return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, "request_id and client_id are required", err.Error())
 		case errors.Is(err, ipc.ErrUnknownMessageType):
-			return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, "tipo de mensagem inválido", err.Error())
+			return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, "invalid message type", err.Error())
 		default:
 			return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, err.Error(), "")
 		}
@@ -81,26 +73,24 @@ func (r *Router) DispatchEnvelope(ctx context.Context, rawRequest []byte) *ipc.R
 
 	if !exists || h == nil {
 		log.Printf("[RPC] type=%d reqID=%s => NOT_IMPLEMENTED", req.Type, req.RequestID)
-		return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrNotImplemented, "comando não suportado pelo servidor", fmt.Sprintf("type=%d", req.Type))
+		return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrNotImplemented, "server does not support this command", fmt.Sprintf("type=%d", req.Type))
 	}
 
 	log.Printf("[RPC] type=%d reqID=%s client=%s => dispatch", req.Type, req.RequestID, req.ClientID)
 
-	// Aplicação de middlewares
 	finalHandler := h
 	for i := len(mws) - 1; i >= 0; i-- {
 		finalHandler = mws[i](finalHandler)
 	}
 
-	// Execução com isolamento e log de panics
 	var resp *ipc.ResponseEnvelope
 	var err error
 
 	func() {
 		defer func() {
 			if p := recover(); p != nil {
-				log.Printf("[RPC Router] PANIC ao processar comando type=%d, reqID=%s: %v\n%s", req.Type, req.RequestID, p, debug.Stack())
-				resp = ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInternalDatabase, "erro interno de execução ao processar comando", fmt.Sprintf("%v", p))
+				log.Printf("[RPC Router] PANIC while processing command type=%d, reqID=%s: %v\n%s", req.Type, req.RequestID, p, debug.Stack())
+				resp = ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInternalDatabase, "internal error while processing command", fmt.Sprintf("%v", p))
 				err = nil
 			}
 		}()
@@ -114,40 +104,40 @@ func (r *Router) DispatchEnvelope(ctx context.Context, rawRequest []byte) *ipc.R
 
 	if err != nil {
 		errCode, msg := mapDomainErrorToIPC(err)
-		log.Printf("[RPC] type=%d reqID=%s => ERRO status=%d msg=%s", req.Type, req.RequestID, errCode, msg)
+		log.Printf("[RPC] type=%d reqID=%s => ERROR status=%d msg=%s", req.Type, req.RequestID, errCode, msg)
 		return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, errCode, msg, err.Error())
 	}
 
-	return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInternalDatabase, "handler retornou resposta e erro nulos", "")
+	return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInternalDatabase, "handler returned a nil response and nil error", "")
 }
 
-// Dispatch invoca DispatchEnvelope e serializa a resposta em []byte JSON.
 func (r *Router) Dispatch(ctx context.Context, rawRequest []byte) []byte {
 	env := r.DispatchEnvelope(ctx, rawRequest)
 	bytes, err := json.Marshal(env)
 	if err != nil {
-		// Fallback seguro em caso de falha catastrófica de serialização JSON
-		return []byte(`{"protocol_version":1,"request_id":"","type":0,"status":5000,"error":{"message":"erro interno ao serializar resposta"}}`)
+
+		return []byte(`{"protocol_version":1,"request_id":"","type":0,"status":5000,"error":{"message":"internal error while marshaling response"}}`)
 	}
 	return bytes
 }
 
-// mapDomainErrorToIPC converte erros de domínio Go conhecidos nos códigos de erro IPC.
 func mapDomainErrorToIPC(err error) (ipc.ErrorCode, string) {
 	if err == nil {
 		return ipc.ErrSuccess, ""
 	}
 	switch {
 	case errors.Is(err, storage.ErrNotFound):
-		return ipc.ErrNotFound, "registro não encontrado"
+		return ipc.ErrNotFound, "record not found"
+	case errors.Is(err, storage.ErrSharedRulesConflict):
+		return ipc.ErrConflict, "Sharing rules changed in another session."
 	case errors.Is(err, storage.ErrAlreadyExists), errors.Is(err, storage.ErrOwnershipConflict):
-		return ipc.ErrConflict, "conflito de recurso ou propriedade"
+		return ipc.ErrConflict, "resource or ownership conflict"
 	case errors.Is(err, storage.ErrInvalidArgument), errors.Is(err, permission.ErrInvalidArgument):
-		return ipc.ErrInvalidFormat, "argumento inválido ou malformado"
+		return ipc.ErrInvalidFormat, "invalid or malformed argument"
 	case errors.Is(err, storage.ErrForbidden), errors.Is(err, storage.ErrDeleteRestricted):
-		return ipc.ErrForbidden, "operação não autorizada ou bloqueada por dependência de recurso"
+		return ipc.ErrForbidden, "operation forbidden or blocked by a dependent resource"
 	case errors.Is(err, storage.ErrInvalidOwner), errors.Is(err, storage.ErrInvalidChat), errors.Is(err, storage.ErrInvalidRegistration):
-		return ipc.ErrNotFound, "recurso pai não existe"
+		return ipc.ErrNotFound, "parent resource does not exist"
 	default:
 		return ipc.ErrInternalDatabase, err.Error()
 	}

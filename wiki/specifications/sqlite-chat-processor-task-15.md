@@ -1,64 +1,62 @@
-# Especificação Técnica de Implementação — Task 15: Chat Processing Service (`MsgProcessChat`)
+# Task 15 Implementation Specification: Chat Processing Service
 
-**Projeto:** Jay Core — Fase 3.5  
-**Pacote Go:** `core/internal/service` e `core/internal/api`  
-**Arquivos principais:** `core/internal/service/processor_service.go`, `core/internal/api/processor_handler.go`, `core/internal/api/processor_mapper.go`  
-**Dependências obrigatórias:** `sdk/ipc` (Task 09), `core/internal/llm` (Task 02), `core/internal/permission` (Task 08), `core/internal/storage` (Tasks 04-07), Router RPC (Task 10), Convenções de Handlers (Task 11)  
-**Status:** Aguardando aprovação
-
----
-
-## 1. Contexto
-
-As Tasks 11 a 14 entregaram os serviços de recursos para Registros, Chats, Mensagens (CRUD puro) e Ferramentas.
-
-A Task 15 conecta a camada de IPC ao **Orquestrador de IA / Motor de LLM (`llm.Client`)**, implementando o **Serviço de Processamento de Chat (`ProcessorService`)**:
-
-- `MsgProcessChat (350)`: Aciona o ciclo de inferência da IA sobre um Chat específico. O serviço carrega o histórico de mensagens ativas, consulta as ferramentas disponíveis autorizadas para o requisitante, invoca a LLM e persiste atômica e sequencialmente a resposta gerada pelo agente (`AuthorAgent` / `RoleAssistant`).
-- Integração com `trigger_agent = true` no `MsgCreateMessage (300)`: Quando `CreateMessage` é invocado com `trigger_agent = true`, o `MessageService` invoca o `ProcessorService.ProcessChat` e preenche o campo `ProcessedMessage` no `CreateMessageResponse`.
+- **Project:** Jay Core, Phase 3.5
+- **Go packages:** `core/internal/service` and `core/internal/api`
+- **Main files:** `core/internal/service/processor_service.go`, `core/internal/api/processor_handler.go`, `core/internal/api/processor_mapper.go`
+- **Dependencies:** `sdk/ipc` (Task 09), `core/internal/llm` (Task 02), `core/internal/permission` (Task 08), `core/internal/storage` (Tasks 04–07), RPC router (Task 10), handler conventions (Task 11)
+- **Status:** Pending approval
 
 ---
 
-## 2. Princípios Arquiteturais e Separação de Responsabilidades
+## 1. Context
 
-```
-[ Socket IPC: bytes JSON ]
+Tasks 11 through 14 introduced the services for registrations, chats, message CRUD, and tools.
+
+Task 15 connects IPC to `llm.Client` through `ProcessorService`:
+
+- `MsgProcessChat (350)` starts inference for a chat. The service loads active messages, checks which available tools the requester can access, calls the LLM, and persists the generated reply atomically in sequence as `AuthorAgent` and `RoleAssistant`.
+- The current workflow returns `5001` (`ErrNotImplemented`) with a structured error when an LLM response contains a tool call. Consent and execution still require a pull-compatible contract and tool isolation as defined by ADRs 0006 and 0007.
+- The proposed integration for `trigger_agent = true` in `MsgCreateMessage (300)` has the message service call `ProcessorService.ProcessChat` and populate `ProcessedMessage` in `CreateMessageResponse`.
+
+---
+
+## 2. Responsibilities
+
+```text
+[ IPC socket: JSON bytes ]
            │
            ▼
 [ Router (core/internal/api) ]
-   - Valida envelopes JSON
-   - Despacha MsgProcessChat (350)
-   - Traduz erros em ErrorCode IPC (ErrorMapper)
-   - Isola Panics (recover)
+   - Validates JSON envelopes and dispatches MsgProcessChat (350)
+   - Maps errors to IPC error codes and recovers from panics
            │
            ▼
 [ ProcessorHandler (core/internal/api) ]
-   - Desserializa ProcessChatRequest
-   - Invoca ProcessorService.ProcessChat
-   - Converte a mensagem gerada em ipc.MessageDTO (processor_mapper.go)
-   - Constrói ProcessChatResponse
+   - Decodes ProcessChatRequest
+   - Calls ProcessorService.ProcessChat
+   - Maps the generated message to ipc.MessageDTO and builds ProcessChatResponse
            │
            ▼
 [ ProcessorService (core/internal/service) ]
-   - Valida autorização preliminar antes do lock
-   - Serializa a inferência por chat (chatLocks sync.Map mutexes)
-   - Carrega histórico do Chat e converte via toLLMMessages(...)
-   - Consulta e converte ferramentas autorizadas via toLLMTools(...)
-   - Aplica timeout padrão (30s) e respeita o contexto de cancelamento (ctx.Context)
-   - Executa llmClient.GenerateContent(...)
-   - Persiste a mensagem gerada pelo agente (AuthorAgent/RoleAssistant)
+   - Checks authorization before taking the lock
+   - Serializes inference per chat with mutexes stored in chatLocks
+   - Loads history and converts it with toLLMMessages
+   - Reads authorized tools and converts them with toLLMTools
+   - Applies the 30-second provider timeout and honors context cancellation
+   - Calls llmClient.GenerateContent
+   - Persists the generated message as AuthorAgent and RoleAssistant
 ```
 
 ---
 
-## 3. Critérios de Aceite da Task
+## 3. Acceptance criteria
 
-- [ ] Separação estrita em 3 camadas (`Router` → `ProcessorHandler` → `ProcessorService` → `llm.Client`).
-- [ ] Suporte completo ao comando `MsgProcessChat (350)`.
-- [ ] Mutex de concorrência por `chatID` via `sync.Map` com autorização prévia fora do lock.
-- [ ] Mappers isolados `toLLMMessages` e `toLLMTools`.
-- [ ] Filtragem estrita de ferramentas autorizadas por `requesterID`.
-- [ ] Persistência de mensagens geradas pela IA com autoria `AuthorAgent` e papel `RoleAssistant`.
-- [ ] Testes unitários com `llm.MockClient` validados sem dependência de rede ou API Keys de terceiros.
-- [ ] `go vet ./...` e `go test ./...` sem falhas em todo o repositório.
-- [ ] 100% dos testes aprovados sob concorrência (`-race`).
+- [ ] Separate routing, handling, and processing. Only the service uses `llm.Client`.
+- [ ] Support `MsgProcessChat (350)`.
+- [ ] Use a mutex per `chatID` stored in `sync.Map`. Check authorization before acquiring it.
+- [ ] Isolate the `toLLMMessages` and `toLLMTools` mappers.
+- [ ] Filter authorized tools by `requesterID`.
+- [ ] Persist generated messages with `AuthorAgent` and `RoleAssistant`.
+- [ ] Run unit tests with `llm.MockClient` without third-party API keys or network access.
+- [ ] Pass `go vet ./...` and `go test ./...` across the repository.
+- [ ] Pass all tests with `-race`.

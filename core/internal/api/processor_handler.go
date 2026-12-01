@@ -8,21 +8,17 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// ProcessorHandler atua como adaptador de protocolo RPC para o serviço de processamento de chats com a IA.
 type ProcessorHandler struct {
 	svc *service.ProcessorService
 }
 
-// NewProcessorHandler cria uma nova instância de ProcessorHandler.
 func NewProcessorHandler(svc *service.ProcessorService) (*ProcessorHandler, error) {
 	if svc == nil {
-		return nil, errors.New("processor_handler: serviço de processamento não pode ser nulo")
+		return nil, errors.New("processor_handler: processor service must not be nil")
 	}
 	return &ProcessorHandler{svc: svc}, nil
 }
 
-// RegisterRoutes cadastra o handler de MsgProcessChat no Router RPC.
-// Operação idempotente e thread-safe.
 func (h *ProcessorHandler) RegisterRoutes(router *Router) {
 	if router == nil {
 		return
@@ -37,6 +33,9 @@ func (h *ProcessorHandler) handleProcessChat(ctx context.Context, req *ipc.Reque
 	}
 
 	msg, err := h.svc.ProcessChat(ctx, req.ClientID, payload.ChatID)
+	if errors.Is(err, service.ErrToolExecutionUnavailable) {
+		return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrNotImplemented, err.Error(), ""), nil
+	}
 	if err != nil {
 		return nil, err
 	}

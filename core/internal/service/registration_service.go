@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/GkIgor/jay-ia/core/internal/permission"
@@ -10,7 +11,6 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// RegistrationStore define a interface do repositório de registros consumida pela camada de serviço.
 type RegistrationStore interface {
 	Upsert(reg storage.Registration) error
 	FindByID(id string) (*storage.Registration, error)
@@ -18,27 +18,25 @@ type RegistrationStore interface {
 	Delete(id string) error
 }
 
-// SharedRuleStore define a interface do repositório de regras de compartilhamento consumida pela camada de serviço.
 type SharedRuleStore interface {
 	ReplaceRules(registrationID string, rules []storage.SharedRule) (int, error)
+	ReplaceRulesIfRevision(registrationID string, rules []storage.SharedRule, revision int64) (int, int64, error)
 	ListByRegistration(registrationID string) ([]*storage.SharedRule, error)
 }
 
-// RegistrationService encapsula os casos de uso de domínio e regras de autorização do módulo de Registros.
 type RegistrationService struct {
 	regRepo   RegistrationStore
 	ruleRepo  SharedRuleStore
 	evaluator *permission.Evaluator
 }
 
-// NewRegistrationService cria uma nova instância do serviço de registros.
 func NewRegistrationService(
 	regRepo RegistrationStore,
 	ruleRepo SharedRuleStore,
 	evaluator *permission.Evaluator,
 ) (*RegistrationService, error) {
 	if regRepo == nil || ruleRepo == nil || evaluator == nil {
-		return nil, errors.New("registration_service: dependências nulas não são permitidas")
+		return nil, errors.New("registration_service: dependencies must not be nil")
 	}
 	return &RegistrationService{
 		regRepo:   regRepo,
@@ -47,7 +45,6 @@ func NewRegistrationService(
 	}, nil
 }
 
-// RegisterClient realiza o auto-registro ou re-registro idempotente de um consumidor.
 func (s *RegistrationService) RegisterClient(ctx context.Context, clientID string, metadataJSON string) (*storage.Registration, error) {
 	cleanID := strings.TrimSpace(clientID)
 	if cleanID == "" {
@@ -67,7 +64,6 @@ func (s *RegistrationService) RegisterClient(ctx context.Context, clientID strin
 	return s.regRepo.FindByID(cleanID)
 }
 
-// UnregisterClient remove um registro existente. Apenas o proprietário ou um admin pode descadastrar.
 func (s *RegistrationService) UnregisterClient(ctx context.Context, requesterID string, targetID string) error {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanTarget := strings.TrimSpace(targetID)
@@ -95,7 +91,6 @@ func (s *RegistrationService) UnregisterClient(ctx context.Context, requesterID 
 	return s.regRepo.Delete(cleanTarget)
 }
 
-// UpdateRegistration atualiza o status ou metadados de um registro existente.
 func (s *RegistrationService) UpdateRegistration(ctx context.Context, requesterID string, targetID string, status storage.RegistrationStatus, metadataJSON string) (*storage.Registration, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanTarget := strings.TrimSpace(targetID)
@@ -133,7 +128,6 @@ func (s *RegistrationService) UpdateRegistration(ctx context.Context, requesterI
 	return s.regRepo.FindByID(cleanTarget)
 }
 
-// GetRegistration busca um registro por ID. Retorna ErrNotFound se o requisitante não possuir acesso (ocultação de segurança).
 func (s *RegistrationService) GetRegistration(ctx context.Context, requesterID string, targetID string) (*storage.Registration, error) {
 	cleanReq := strings.TrimSpace(requesterID)
 	cleanTarget := strings.TrimSpace(targetID)
@@ -154,7 +148,7 @@ func (s *RegistrationService) GetRegistration(ctx context.Context, requesterID s
 			RequestedAction: storage.ActionRead,
 		})
 		if err != nil || !allowed {
-			// Decisão de Segurança: Oculta a existência do recurso retornando ErrNotFound em vez de ErrForbidden
+
 			return nil, storage.ErrNotFound
 		}
 	}
@@ -162,7 +156,6 @@ func (s *RegistrationService) GetRegistration(ctx context.Context, requesterID s
 	return s.regRepo.FindByID(cleanTarget)
 }
 
-// ListRegistrations retorna a lista de todos os registros ativos conhecidos pelo Core.
 func (s *RegistrationService) ListRegistrations(ctx context.Context, requesterID string) ([]*storage.Registration, error) {
 	if strings.TrimSpace(requesterID) == "" {
 		return nil, storage.ErrInvalidArgument
@@ -170,24 +163,49 @@ func (s *RegistrationService) ListRegistrations(ctx context.Context, requesterID
 	return s.regRepo.List()
 }
 
-// UpdateSharedRules substitui atomicamente as regras de compartilhamento pertencentes ao consumidor declarante.
-func (s *RegistrationService) UpdateSharedRules(ctx context.Context, requesterID string, rulesPayload []ipc.SharedRulePayload) (int, error) {
-	cleanReq := strings.TrimSpace(requesterID)
-	if cleanReq == "" {
-		return 0, storage.ErrInvalidArgument
-	}
-
-	// Garante que o registro do proprietário existe
-	_, err := s.regRepo.FindByID(cleanReq)
+func (s *RegistrationService) UpdateSharedRules(_ context.Context, requesterID string, rulesPayload []ipc.SharedRulePayload) (int, error) {
+	owner, rules, err := s.prepareSharedRules(requesterID, rulesPayload)
 	if err != nil {
 		return 0, err
+	}
+	return s.ruleRepo.ReplaceRules(owner, rules)
+}
+
+func (s *RegistrationService) UpdateSharedRulesIfRevision(requesterID string, rulesPayload []ipc.SharedRulePayload, revision string) (int, string, error) {
+	if rulesPayload == nil {
+		return 0, "", storage.ErrInvalidArgument
+	}
+	expected, err := strconv.ParseInt(revision, 10, 64)
+	if err != nil || expected < 0 || strconv.FormatInt(expected, 10) != revision {
+		return 0, "", storage.ErrInvalidArgument
+	}
+	owner, rules, err := s.prepareSharedRules(requesterID, rulesPayload)
+	if err != nil {
+		return 0, "", err
+	}
+	count, current, err := s.ruleRepo.ReplaceRulesIfRevision(owner, rules, expected)
+	if err != nil {
+		return 0, "", err
+	}
+	return count, strconv.FormatInt(current, 10), nil
+}
+
+func (s *RegistrationService) prepareSharedRules(requesterID string, rulesPayload []ipc.SharedRulePayload) (string, []storage.SharedRule, error) {
+	cleanReq := strings.TrimSpace(requesterID)
+	if cleanReq == "" {
+		return "", nil, storage.ErrInvalidArgument
+	}
+
+	_, err := s.regRepo.FindByID(cleanReq)
+	if err != nil {
+		return "", nil, err
 	}
 
 	domainRules := make([]storage.SharedRule, 0, len(rulesPayload))
 	for _, rp := range rulesPayload {
 		cleanPattern := strings.TrimSpace(rp.Pattern)
 		if cleanPattern == "" {
-			return 0, permission.ErrInvalidArgument
+			return "", nil, permission.ErrInvalidArgument
 		}
 		domainRules = append(domainRules, storage.SharedRule{
 			RegistrationID: cleanReq,
@@ -198,5 +216,31 @@ func (s *RegistrationService) UpdateSharedRules(ctx context.Context, requesterID
 		})
 	}
 
-	return s.ruleRepo.ReplaceRules(cleanReq, domainRules)
+	return cleanReq, domainRules, nil
+}
+
+func (s *RegistrationService) ListSharedRules(requesterID string) (ipc.ListSharedRulesResponse, error) {
+	requesterID = strings.TrimSpace(requesterID)
+	if requesterID == "" {
+		return ipc.ListSharedRulesResponse{}, storage.ErrInvalidArgument
+	}
+	if _, err := s.regRepo.FindByID(requesterID); err != nil {
+		return ipc.ListSharedRulesResponse{}, err
+	}
+	rules, err := s.ruleRepo.ListByRegistration(requesterID)
+	if err != nil {
+		return ipc.ListSharedRulesResponse{}, err
+	}
+	result := make([]ipc.SharedRulePayload, 0, len(rules))
+	for _, rule := range rules {
+		result = append(result, ipc.SharedRulePayload{
+			TargetScope: int(rule.TargetScope), Pattern: rule.Pattern,
+			MatchType: int(rule.MatchType), AllowedActions: int(rule.AllowedActions),
+		})
+	}
+	var revision int64
+	if len(rules) > 0 {
+		revision = rules[len(rules)-1].ID
+	}
+	return ipc.ListSharedRulesResponse{Rules: result, Revision: strconv.FormatInt(revision, 10)}, nil
 }

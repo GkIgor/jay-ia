@@ -7,14 +7,12 @@ import (
 	"path/filepath"
 )
 
-// ReadFileTool lê o conteúdo de um arquivo específico.
 type ReadFileTool struct{}
 
-// Describe descreve a assinatura de entrada.
 func (t ReadFileTool) Describe() Definition {
 	return Definition{
 		Name:        "fs.read_file",
-		Description: "Lê o conteúdo completo de um arquivo local.",
+		Description: "Read the full contents of a local file.",
 		Parameters: []Parameter{
 			{
 				Name:        "path",
@@ -26,7 +24,6 @@ func (t ReadFileTool) Describe() Definition {
 	}
 }
 
-// Execute executa a leitura.
 func (t ReadFileTool) Execute(ctx context.Context, req Request) (Result, error) {
 	if req.Progress != nil {
 		req.Progress <- ProgressUpdate{State: ProgressStarted, Message: "Lendo arquivo..."}
@@ -47,7 +44,7 @@ func (t ReadFileTool) Execute(ctx context.Context, req Request) (Result, error) 
 	}
 
 	if req.Progress != nil {
-		req.Progress <- ProgressUpdate{State: ProgressFinished, Percent: 100, Message: "Leitura concluída"}
+		req.Progress <- ProgressUpdate{State: ProgressFinished, Percent: 100, Message: "Read complete"}
 	}
 
 	return Result{
@@ -56,14 +53,12 @@ func (t ReadFileTool) Execute(ctx context.Context, req Request) (Result, error) 
 	}, nil
 }
 
-// WriteFileTool escreve ou sobrescreve conteúdo em um arquivo.
 type WriteFileTool struct{}
 
-// Describe descreve a assinatura de entrada.
 func (t WriteFileTool) Describe() Definition {
 	return Definition{
 		Name:        "fs.write_file",
-		Description: "Escreve ou sobrescreve o conteúdo de um arquivo local.",
+		Description: "Write to or overwrite a local file.",
 		Permissions: []string{"fs.write"},
 		Parameters: []Parameter{
 			{
@@ -75,14 +70,13 @@ func (t WriteFileTool) Describe() Definition {
 			{
 				Name:        "content",
 				Type:        "string",
-				Description: "Conteúdo a ser escrito no arquivo.",
+				Description: "Content to write to the file.",
 				Required:    true,
 			},
 		},
 	}
 }
 
-// Execute executa a escrita garantindo a estrutura de diretórios pai.
 func (t WriteFileTool) Execute(ctx context.Context, req Request) (Result, error) {
 	if req.Progress != nil {
 		req.Progress <- ProgressUpdate{State: ProgressStarted, Message: "Escrevendo arquivo..."}
@@ -106,7 +100,6 @@ func (t WriteFileTool) Execute(ctx context.Context, req Request) (Result, error)
 		return Result{Success: false, Error: "argument 'content' must be a string"}, fmt.Errorf("invalid content type")
 	}
 
-	// Garante que o diretório pai existe
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return Result{Success: false, Error: fmt.Sprintf("failed to create directories: %v", err)}, err
 	}
@@ -116,7 +109,7 @@ func (t WriteFileTool) Execute(ctx context.Context, req Request) (Result, error)
 	}
 
 	if req.Progress != nil {
-		req.Progress <- ProgressUpdate{State: ProgressFinished, Percent: 100, Message: "Escrita concluída"}
+		req.Progress <- ProgressUpdate{State: ProgressFinished, Percent: 100, Message: "Write complete"}
 	}
 
 	return Result{
@@ -125,29 +118,26 @@ func (t WriteFileTool) Execute(ctx context.Context, req Request) (Result, error)
 	}, nil
 }
 
-// ListDirTool lista os arquivos e pastas em um caminho.
 type ListDirTool struct{}
 
-// Describe descreve a assinatura de entrada.
 func (t ListDirTool) Describe() Definition {
 	return Definition{
 		Name:        "fs.list_dir",
-		Description: "Lista o conteúdo de um diretório.",
+		Description: "List the contents of a directory.",
 		Parameters: []Parameter{
 			{
 				Name:        "path",
 				Type:        "string",
-				Description: "Caminho do diretório (opcional, padrão é o diretório atual).",
+				Description: "Directory path. Defaults to the current directory.",
 				Required:    false,
 			},
 		},
 	}
 }
 
-// Execute executa a leitura do diretório.
 func (t ListDirTool) Execute(ctx context.Context, req Request) (Result, error) {
 	if req.Progress != nil {
-		req.Progress <- ProgressUpdate{State: ProgressStarted, Message: "Listando diretório..."}
+		req.Progress <- ProgressUpdate{State: ProgressStarted, Message: "Listing directory…"}
 	}
 
 	path := "."
@@ -172,7 +162,7 @@ func (t ListDirTool) Execute(ctx context.Context, req Request) (Result, error) {
 	}
 
 	if req.Progress != nil {
-		req.Progress <- ProgressUpdate{State: ProgressFinished, Percent: 100, Message: "Listagem concluída"}
+		req.Progress <- ProgressUpdate{State: ProgressFinished, Percent: 100, Message: "Directory listing complete"}
 	}
 
 	return Result{

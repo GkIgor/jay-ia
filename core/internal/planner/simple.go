@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// SimplePlanner is a rule-based/CLI dispatcher for Phase 1
 type SimplePlanner struct{}
 
 func NewSimplePlanner() *SimplePlanner {
@@ -16,7 +15,6 @@ func NewSimplePlanner() *SimplePlanner {
 func (p *SimplePlanner) Plan(ctx context.Context, input string, planCtx PlanningContext) (*Plan, error) {
 	input = strings.TrimSpace(input)
 
-	// Command Mode (starts with /)
 	if strings.HasPrefix(input, "/") {
 		parts := strings.SplitN(input, " ", 2)
 		cmd := parts[0]
@@ -164,7 +162,6 @@ func (p *SimplePlanner) Plan(ctx context.Context, input string, planCtx Planning
 		}
 	}
 
-	// Normal conversation mode (fallback echo)
 	return &Plan{
 		Steps: []Step{
 			{

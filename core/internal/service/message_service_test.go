@@ -160,7 +160,6 @@ func TestMessageService_DeleteMessage_SoftDelete(t *testing.T) {
 		t.Fatalf("falha no soft delete da mensagem: %v", err)
 	}
 
-	// Tentativa de edição em mensagem deletada deve falhar com ErrNotFound
 	_, err := msgSvc.UpdateMessage(ctx, "owner_a", msg.ID, "Tentativa", "")
 	if err != storage.ErrNotFound {
 		t.Fatalf("esperava ErrNotFound ao tentar editar mensagem deletada, obteve: %v", err)
@@ -181,7 +180,6 @@ func TestMessageService_GetMessages_PullModel(t *testing.T) {
 		})
 	}
 
-	// Consulta desde since_sequence_no = 2 com limit = 2 -> deve retornar msgs 3 e 4, com hasMore = true
 	msgs, hasMore, err := msgSvc.GetMessages(ctx, "owner_a", chat.ID, 2, 2)
 	if err != nil {
 		t.Fatalf("falha no GetMessages: %v", err)
@@ -207,7 +205,6 @@ func TestMessageService_GetMessages_SecurityHiding(t *testing.T) {
 	chat, _ := chatSvc.CreateChat(ctx, "owner_a", "Chat Privado", "")
 	_, _ = msgSvc.CreateMessage(ctx, "owner_a", ipc.CreateMessageRequest{ChatID: chat.ID, Content: "Segredo"})
 
-	// Guest sem acesso -> ErrNotFound
 	_, _, err := msgSvc.GetMessages(ctx, "guest_b", chat.ID, 0, 10)
 	if err != storage.ErrNotFound {
 		t.Fatalf("esperava ErrNotFound para consulta não autorizada, obteve: %v", err)

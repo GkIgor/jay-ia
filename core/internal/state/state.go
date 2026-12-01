@@ -1,6 +1,5 @@
 package state
 
-// State represents the transient operating condition of the Core
 type State int
 
 const (

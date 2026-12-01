@@ -176,13 +176,11 @@ func TestProcessorService_ProcessChat_PersistFailure(t *testing.T) {
 
 	procSvcWithErr, _ := NewProcessorService(errStore, chatRepo, toolRepo, ruleRepo, evaluator, mockClient)
 
-	// Executa ProcessChat -> LLM responde com sucesso, mas a gravação no SQLite falha
 	_, err = procSvcWithErr.ProcessChat(ctx, "owner_a", chat.ID)
 	if err == nil {
 		t.Fatalf("esperava erro de persistência, obteve nil")
 	}
 
-	// Valida que a LLM foi chamada exatamente 1 vez e NÃO foi feito retry
 	if atomic.LoadInt32(&mockClient.callCount) != 1 {
 		t.Errorf("esperava exatamente 1 chamada à LLM sem retry, obteve %d", mockClient.callCount)
 	}
@@ -199,7 +197,6 @@ func TestProcessorService_ProcessChat_ConcurrencyLock(t *testing.T) {
 	chat, _ := chatSvc.CreateChat(ctx, "owner_a", "Chat Concorrente", "")
 	_, _ = msgSvc.CreateMessage(ctx, "owner_a", ipc.CreateMessageRequest{ChatID: chat.ID, Content: "Msg 1"})
 
-	// Dispara 2 goroutines simultâneas de ProcessChat no mesmo chatID
 	var err1, err2 error
 	done := make(chan struct{})
 

@@ -8,21 +8,17 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-// ToolHandler atua como adaptador de protocolo RPC para o catálogo de ferramentas.
 type ToolHandler struct {
 	svc *service.ToolService
 }
 
-// NewToolHandler cria uma nova instância de ToolHandler.
 func NewToolHandler(svc *service.ToolService) (*ToolHandler, error) {
 	if svc == nil {
-		return nil, errors.New("tool_handler: serviço de ferramenta não pode ser nulo")
+		return nil, errors.New("tool_handler: tool service must not be nil")
 	}
 	return &ToolHandler{svc: svc}, nil
 }
 
-// RegisterRoutes cadastra os 4 handlers de ferramentas no Router RPC.
-// Operação idempotente e thread-safe.
 func (h *ToolHandler) RegisterRoutes(router *Router) {
 	if router == nil {
 		return

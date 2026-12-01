@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// RegistrationStatus representa o estado de atividade de uma identidade lógica registrada.
 type RegistrationStatus int
 
 const (
@@ -17,8 +16,6 @@ const (
 	RegistrationSuspended RegistrationStatus = 3
 )
 
-// Registration representa uma identidade lógica conhecida pelo Jay Core.
-// Persiste na tabela `registrations`.
 type Registration struct {
 	ID           string
 	MetadataJSON string
@@ -27,13 +24,10 @@ type Registration struct {
 	UpdatedAt    string
 }
 
-// RegistrationRepository implementa as operações de persistência sobre a tabela `registrations`.
 type RegistrationRepository struct {
 	db *sql.DB
 }
 
-// NewRegistrationRepository instancia o repositório.
-// Retorna ErrNilDatabase se db for nil.
 func NewRegistrationRepository(db *sql.DB) (*RegistrationRepository, error) {
 	if db == nil {
 		return nil, ErrNilDatabase
@@ -41,8 +35,6 @@ func NewRegistrationRepository(db *sql.DB) (*RegistrationRepository, error) {
 	return &RegistrationRepository{db: db}, nil
 }
 
-// Create insere um novo Registration no banco.
-// created_at e updated_at são preenchidos pelo banco via DEFAULT.
 func (r *RegistrationRepository) Create(reg Registration) error {
 	if strings.TrimSpace(reg.ID) == "" {
 		return ErrInvalidArgument
@@ -57,9 +49,6 @@ func (r *RegistrationRepository) Create(reg Registration) error {
 	return nil
 }
 
-// Upsert insere um novo Registration ou atualiza um existente em caso de conflito de ID.
-// Em caso de update, metadata_json, status e updated_at são atualizados.
-// created_at nunca é alterado pelo Upsert.
 func (r *RegistrationRepository) Upsert(reg Registration) error {
 	if strings.TrimSpace(reg.ID) == "" {
 		return ErrInvalidArgument
@@ -82,8 +71,6 @@ func (r *RegistrationRepository) Upsert(reg Registration) error {
 	return nil
 }
 
-// FindByID busca um Registration pelo seu ID.
-// Retorna ErrNotFound caso o registro não exista.
 func (r *RegistrationRepository) FindByID(id string) (*Registration, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, ErrInvalidArgument
@@ -98,18 +85,17 @@ func (r *RegistrationRepository) FindByID(id string) (*Registration, error) {
 		if err == sql.ErrNoRows {
 			return nil, ErrNotFound
 		}
-		return nil, fmt.Errorf("storage: falha ao buscar registration %s: %w", id, err)
+		return nil, fmt.Errorf("storage: failed to find registration %s: %w", id, err)
 	}
 
 	return &reg, nil
 }
 
-// List retorna todas as identidades lógicas registradas, ordenadas por created_at ASC.
 func (r *RegistrationRepository) List() ([]*Registration, error) {
 	query := `SELECT id, metadata_json, status, created_at, updated_at FROM registrations ORDER BY created_at ASC;`
 	rows, err := r.db.Query(query)
 	if err != nil {
-		return nil, fmt.Errorf("storage: falha ao listar registrations: %w", err)
+		return nil, fmt.Errorf("storage: failed to list registrations: %w", err)
 	}
 	defer rows.Close()
 
@@ -117,21 +103,18 @@ func (r *RegistrationRepository) List() ([]*Registration, error) {
 	for rows.Next() {
 		var reg Registration
 		if err := rows.Scan(&reg.ID, &reg.MetadataJSON, &reg.Status, &reg.CreatedAt, &reg.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("storage: falha ao ler linha de registration: %w", err)
+			return nil, fmt.Errorf("storage: failed to scan registration row: %w", err)
 		}
 		regs = append(regs, &reg)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("storage: erro durante iteração de registrations: %w", err)
+		return nil, fmt.Errorf("storage: failed to iterate over registration rows: %w", err)
 	}
 
 	return regs, nil
 }
 
-// Delete remove fisicamente uma identidade lógica pelo seu ID.
-// É uma operação idempotente: retorna nil mesmo se o registro já não existia.
-// Retorna ErrDeleteRestricted se existirem dependências ativas via FK RESTRICT.
 func (r *RegistrationRepository) Delete(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return ErrInvalidArgument
@@ -146,7 +129,6 @@ func (r *RegistrationRepository) Delete(id string) error {
 	return nil
 }
 
-// mapRegistrationError converte erros técnicos de banco em erros semânticos de Registration.
 func mapRegistrationError(err error) error {
 	techErr := translateSQLiteError(err)
 	switch {
