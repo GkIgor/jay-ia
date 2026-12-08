@@ -79,7 +79,7 @@ func setupTestMessageRPCEnvironment(t *testing.T) (*Router, *service.MessageServ
 	chatSvc, _ := service.NewChatService(chatRepo, regRepo, ruleRepo, evaluator)
 	msgSvc, _ := service.NewMessageService(msgRepo, chatRepo, ruleRepo, evaluator)
 
-	msgHandler, _ := NewMessageHandler(msgSvc)
+	msgHandler, _ := NewMessageHandler(msgSvc, nil)
 
 	router := NewRouter()
 	msgHandler.RegisterRoutes(router)

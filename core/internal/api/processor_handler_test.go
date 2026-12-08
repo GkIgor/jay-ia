@@ -105,7 +105,7 @@ func setupTestProcessorRPCEnvironment(t *testing.T) (*Router, *service.Processor
 	regSvc, _ := service.NewRegistrationService(regRepo, ruleRepo, evaluator)
 	chatSvc, _ := service.NewChatService(chatRepo, regRepo, ruleRepo, evaluator)
 	msgSvc, _ := service.NewMessageService(msgRepo, chatRepo, ruleRepo, evaluator)
-	procSvc, _ := service.NewProcessorService(msgRepo, chatRepo, toolRepo, ruleRepo, evaluator, mockLLM)
+	procSvc, _ := service.NewProcessorService(msgRepo, chatRepo, toolRepo, ruleRepo, evaluator, mockLLM, nil)
 
 	procHandler, _ := NewProcessorHandler(procSvc)
 

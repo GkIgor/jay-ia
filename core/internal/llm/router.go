@@ -2,6 +2,8 @@ package llm
 
 import (
 	"fmt"
+
+	"github.com/GkIgor/jay-ia/internal/chatgpt"
 )
 
 func NewClient(cfg Config) (Client, error) {
@@ -22,6 +24,12 @@ func NewClient(cfg Config) (Client, error) {
 		return NewOpenRouterClient(cfg.APIKey, model)
 	case "mock":
 		return NewMockClient(), nil
+	case "chatgpt":
+		session, err := chatgpt.NewManager()
+		if err != nil {
+			return nil, err
+		}
+		return NewChatGPTClient(cfg.Model, session.AccessToken, nil), nil
 	default:
 		return nil, fmt.Errorf("unknown llm provider: %s", cfg.Provider)
 	}

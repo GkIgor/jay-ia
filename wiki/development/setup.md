@@ -11,6 +11,7 @@ Para colaborar no desenvolvimento da Jay, é necessário instalar as seguintes f
 ### 1. Backend (Go Core)
 - **Go (1.21+)**: Linguagem base do daemon, cli e sdk.
 - **socat** (opcional, para testes de socket): `sudo apt install socat`
+- Optional local provider setup. See [Sign in with ChatGPT](chatgpt-provider.md).
 
 ### 2. Frontend (C++ Avatar)
 - **Clang (18+)**: Compilador necessário com suporte nativo a C++23 Modules.

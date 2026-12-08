@@ -3,20 +3,22 @@ package api
 import (
 	"context"
 	"errors"
+	"log"
 
 	"github.com/GkIgor/jay-ia/core/internal/service"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
 type MessageHandler struct {
-	svc *service.MessageService
+	svc    *service.MessageService
+	memory *service.MemoryService
 }
 
-func NewMessageHandler(svc *service.MessageService) (*MessageHandler, error) {
+func NewMessageHandler(svc *service.MessageService, memory *service.MemoryService) (*MessageHandler, error) {
 	if svc == nil {
 		return nil, errors.New("message_handler: message service must not be nil")
 	}
-	return &MessageHandler{svc: svc}, nil
+	return &MessageHandler{svc: svc, memory: memory}, nil
 }
 
 func (h *MessageHandler) RegisterRoutes(router *Router) {
@@ -38,6 +40,11 @@ func (h *MessageHandler) handleCreateMessage(ctx context.Context, req *ipc.Reque
 	msg, err := h.svc.CreateMessage(ctx, req.ClientID, payload)
 	if err != nil {
 		return nil, err
+	}
+	if h.memory != nil {
+		if err := h.memory.IndexMessage(ctx, req.ClientID, msg.ID); err != nil {
+			log.Printf("Memory indexing skipped a persisted message: %v", err)
+		}
 	}
 
 	resp := ipc.CreateMessageResponse{

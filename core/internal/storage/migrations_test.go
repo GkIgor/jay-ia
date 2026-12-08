@@ -25,7 +25,7 @@ func TestMigrationEngine_NilDatabase(t *testing.T) {
 	}
 }
 
-func TestMigrationEngine_RunV1(t *testing.T) {
+func TestMigrationEngine_Run(t *testing.T) {
 	engine := newTestEngine(t)
 
 	migrator, err := NewMigrationEngine(engine.DB())
@@ -41,12 +41,12 @@ func TestMigrationEngine_RunV1(t *testing.T) {
 	if err != nil {
 		t.Fatalf("falha ao consultar CurrentVersion: %v", err)
 	}
-	if version != 1 {
-		t.Fatalf("esperava user_version == 1, obteve: %d", version)
+	if version != 2 {
+		t.Fatalf("expected schema version 2, got %d", version)
 	}
 
 	expectedTables := []string{
-		"registrations", "shared_rules", "chats", "messages", "tools", "voice_sessions",
+		"registrations", "shared_rules", "chats", "messages", "tools", "voice_sessions", "memory_episodes", "memory_index_opt_in",
 	}
 	db := engine.DB()
 	for _, table := range expectedTables {
@@ -94,8 +94,39 @@ func TestMigrationEngine_Idempotency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("falha ao consultar CurrentVersion: %v", err)
 	}
-	if version != 1 {
-		t.Fatalf("esperava user_version == 1, obteve: %d", version)
+	if version != 2 {
+		t.Fatalf("expected schema version 2, got %d", version)
+	}
+}
+
+func TestMigrationEngine_UpgradeV1WithoutBackfill(t *testing.T) {
+	db := newTestEngine(t).DB()
+	migrator, err := NewMigrationEngine(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.apply(1, migrationV1DDLs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+		INSERT INTO registrations(id) VALUES ('legacy');
+		INSERT INTO chats(id, owner_registration_id, title) VALUES ('chat', 'legacy', 'Legacy chat');
+		INSERT INTO messages(id, chat_id, author_id, role, content, sequence_no)
+		VALUES ('message', 'chat', 'legacy', 1, 'Before v2', 1);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.Run(); err != nil {
+		t.Fatal(err)
+	}
+	var content string
+	var indexed, episodes int
+	if err := db.QueryRow(`SELECT content, memory_indexed, (SELECT count(*) FROM memory_episodes)
+		FROM messages WHERE id = 'message';`).Scan(&content, &indexed, &episodes); err != nil {
+		t.Fatal(err)
+	}
+	if content != "Before v2" || indexed != 0 || episodes != 0 {
+		t.Fatalf("unexpected upgrade state: %q, indexed=%d, episodes=%d", content, indexed, episodes)
 	}
 }
 

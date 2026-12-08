@@ -20,14 +20,17 @@ import (
 	"github.com/GkIgor/jay-ia/core/internal/permission"
 	"github.com/GkIgor/jay-ia/core/internal/service"
 	"github.com/GkIgor/jay-ia/core/internal/storage"
+	"github.com/GkIgor/jay-ia/core/internal/tools"
+	"github.com/GkIgor/jay-ia/internal/chatgpt"
 )
 
 type Repositories struct {
-	RegRepo  *storage.RegistrationRepository
-	RuleRepo *storage.SharedRuleRepository
-	ChatRepo *storage.ChatRepository
-	MsgRepo  *storage.MessageRepository
-	ToolRepo *storage.ToolRepository
+	RegRepo    *storage.RegistrationRepository
+	RuleRepo   *storage.SharedRuleRepository
+	ChatRepo   *storage.ChatRepository
+	MsgRepo    *storage.MessageRepository
+	ToolRepo   *storage.ToolRepository
+	MemoryRepo *storage.MemoryRepository
 }
 
 type Services struct {
@@ -36,6 +39,7 @@ type Services struct {
 	MsgSvc       *service.MessageService
 	ToolSvc      *service.ToolService
 	ProcessorSvc *service.ProcessorService
+	MemorySvc    *service.MemoryService
 	Evaluator    *permission.Evaluator
 }
 
@@ -201,13 +205,18 @@ func buildRepositories(db *sql.DB) (*Repositories, error) {
 	if err != nil {
 		return nil, err
 	}
+	memoryRepo, err := storage.NewMemoryRepository(db)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Repositories{
-		RegRepo:  regRepo,
-		RuleRepo: ruleRepo,
-		ChatRepo: chatRepo,
-		MsgRepo:  msgRepo,
-		ToolRepo: toolRepo,
+		RegRepo:    regRepo,
+		RuleRepo:   ruleRepo,
+		ChatRepo:   chatRepo,
+		MsgRepo:    msgRepo,
+		ToolRepo:   toolRepo,
+		MemoryRepo: memoryRepo,
 	}, nil
 }
 
@@ -232,6 +241,11 @@ func buildLLMClient() (llm.Client, error) {
 		model = os.Getenv("OPENROUTER_MODEL")
 	case "gemini":
 		apiKey = os.Getenv("GEMINI_API_KEY")
+	case "chatgpt":
+		if err := chatgpt.RequirePrivateRuntime(); err != nil {
+			return nil, err
+		}
+		model = strings.TrimSpace(os.Getenv("CHATGPT_MODEL"))
 	case "mock":
 		log.Println("WARNING: LLM provider is set to 'mock'.")
 	default:
@@ -268,9 +282,23 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 		return nil, err
 	}
 
-	procSvc, err := service.NewProcessorService(repos.MsgRepo, repos.ChatRepo, repos.ToolRepo, repos.RuleRepo, evaluator, llmClient)
+	memorySvc := service.NewMemoryService(repos.MemoryRepo)
+	procSvc, err := service.NewProcessorService(repos.MsgRepo, repos.ChatRepo, repos.ToolRepo, repos.RuleRepo, evaluator, llmClient, memorySvc)
 	if err != nil {
 		return nil, err
+	}
+	if owner := strings.TrimSpace(os.Getenv("JAY_CHATGPT_FIXTURE_OWNER")); owner != "" {
+		if _, ok := llmClient.(*llm.ChatGPTClient); ok {
+			fixture, err := tools.NewReadOnlyFixture()
+			if err != nil {
+				return nil, err
+			}
+			native := tools.NewNativeProvider()
+			native.RegisterTool(fixture)
+			bus := tools.NewToolBus()
+			bus.RegisterProvider(native)
+			procSvc.EnableReadOnlyToolFixture(owner, bus)
+		}
 	}
 
 	return &Services{
@@ -279,6 +307,7 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 		MsgSvc:       msgSvc,
 		ToolSvc:      toolSvc,
 		ProcessorSvc: procSvc,
+		MemorySvc:    memorySvc,
 		Evaluator:    evaluator,
 	}, nil
 }
@@ -296,7 +325,7 @@ func registerHandlers(router *api.Router, services *Services) error {
 	}
 	chatHandler.RegisterRoutes(router)
 
-	msgHandler, err := api.NewMessageHandler(services.MsgSvc)
+	msgHandler, err := api.NewMessageHandler(services.MsgSvc, services.MemorySvc)
 	if err != nil {
 		return err
 	}
@@ -313,6 +342,7 @@ func registerHandlers(router *api.Router, services *Services) error {
 		return err
 	}
 	procHandler.RegisterRoutes(router)
+	api.NewMemoryHandler(services.MemorySvc).RegisterRoutes(router)
 
 	return nil
 }

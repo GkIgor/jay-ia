@@ -39,26 +39,26 @@ func (e *Evaluator) Evaluate(rules []*storage.SharedRule, req AccessRequest) (bo
 	}
 
 	for _, rule := range rules {
-		if rule == nil {
-			continue
-		}
-
-		if rule.TargetScope != storage.ScopeAll && rule.TargetScope != req.TargetScope {
-			continue
-		}
-
-		matched := e.matchPattern(rule.MatchType, rule.Pattern, cleanResource)
-		if !matched {
-			continue
-		}
-
-		if (rule.AllowedActions & req.RequestedAction) == req.RequestedAction {
-
+		if e.applies(rule, req.TargetScope, cleanResource) && (rule.AllowedActions&req.RequestedAction) == req.RequestedAction {
 			return true, nil
 		}
 	}
 
 	return false, nil
+}
+
+func (e *Evaluator) SharesMessages(rules []*storage.SharedRule, chatID string) bool {
+	for _, rule := range rules {
+		if e.applies(rule, storage.ScopeMessages, chatID) && rule.AllowedActions != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Evaluator) applies(rule *storage.SharedRule, scope storage.RuleScope, resourceID string) bool {
+	return rule != nil && (rule.TargetScope == storage.ScopeAll || rule.TargetScope == scope) &&
+		e.matchPattern(rule.MatchType, rule.Pattern, resourceID)
 }
 
 func (e *Evaluator) matchPattern(matchType storage.MatchType, pattern string, resourceID string) bool {

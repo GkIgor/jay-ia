@@ -121,7 +121,7 @@ func setupTestProcessorService(t *testing.T, llmClient llm.Client) (*ProcessorSe
 	regSvc, _ := NewRegistrationService(regRepo, ruleRepo, evaluator)
 	chatSvc, _ := NewChatService(chatRepo, regRepo, ruleRepo, evaluator)
 	msgSvc, _ := NewMessageService(msgRepo, chatRepo, ruleRepo, evaluator)
-	procSvc, err := NewProcessorService(msgRepo, chatRepo, toolRepo, ruleRepo, evaluator, llmClient)
+	procSvc, err := NewProcessorService(msgRepo, chatRepo, toolRepo, ruleRepo, evaluator, llmClient, nil)
 	if err != nil {
 		t.Fatalf("falha ao instanciar ProcessorService: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestProcessorService_ProcessChat_PersistFailure(t *testing.T) {
 		createErr:             errors.New("falha simulada de gravação no banco SQLite"),
 	}
 
-	procSvcWithErr, _ := NewProcessorService(errStore, chatRepo, toolRepo, ruleRepo, evaluator, mockClient)
+	procSvcWithErr, _ := NewProcessorService(errStore, chatRepo, toolRepo, ruleRepo, evaluator, mockClient, nil)
 
 	_, err = procSvcWithErr.ProcessChat(ctx, "owner_a", chat.ID)
 	if err == nil {

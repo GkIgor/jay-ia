@@ -2,7 +2,6 @@ package storage
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 )
 
@@ -23,12 +22,13 @@ func (m *MigrationEngine) Run() error {
 		return fmt.Errorf("storage: failed to read schema version: %w", err)
 	}
 
-	if version >= 1 {
-		return nil
-	}
-
-	if err := m.applyV1(); err != nil {
-		return err
+	for i, statements := range [][]string{migrationV1DDLs, migrationV2DDLs} {
+		next := i + 1
+		if next > version {
+			if err := m.apply(next, statements); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
@@ -42,19 +42,20 @@ func (m *MigrationEngine) CurrentVersion() (int, error) {
 	return version, nil
 }
 
-func (m *MigrationEngine) applyV1() error {
+func (m *MigrationEngine) apply(version int, statements []string) error {
 	tx, err := m.db.Begin()
 	if err != nil {
-		return fmt.Errorf("%w: failed to start v1 migration transaction: %v", ErrMigrationFailed, err)
+		return fmt.Errorf("%w: failed to start v%d migration: %w", ErrMigrationFailed, version, err)
 	}
+	defer tx.Rollback()
 
-	stmts := append(migrationV1DDLs, "PRAGMA user_version = 1;")
-
-	for _, stmt := range stmts {
+	for _, stmt := range statements {
 		if _, err := tx.Exec(stmt); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("%w: failed to execute DDL (%s): %v", ErrMigrationFailed, stmt[:min(len(stmt), 60)], err)
+			return fmt.Errorf("%w: failed to execute v%d DDL: %w", ErrMigrationFailed, version, err)
 		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d;", version)); err != nil {
+		return fmt.Errorf("%w: failed to record v%d migration: %w", ErrMigrationFailed, version, err)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -63,12 +64,3 @@ func (m *MigrationEngine) applyV1() error {
 
 	return nil
 }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-var _ = errors.Is(fmt.Errorf("%w", ErrMigrationFailed), ErrMigrationFailed)

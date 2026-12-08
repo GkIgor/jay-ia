@@ -45,6 +45,14 @@ const (
 	MsgCreateVoiceSession MessageType = 500
 	MsgGetVoiceSession    MessageType = 501
 	MsgCloseVoiceSession  MessageType = 502
+
+	MsgSaveMemory         MessageType = 550
+	MsgSearchMemory       MessageType = 551
+	MsgOpenMemory         MessageType = 552
+	MsgForgetMemory       MessageType = 553
+	MsgSetMemoryIndex     MessageType = 554
+	MsgApproveMemory      MessageType = 555
+	MsgSetMemoryInference MessageType = 556
 )
 
 type ErrorCode uint16

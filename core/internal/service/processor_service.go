@@ -34,7 +34,9 @@ type ProcessorService struct {
 	ruleRepo  SharedRuleStore
 	evaluator *permission.Evaluator
 	llmClient llm.Client
+	memory    *MemoryService
 	chatLocks sync.Map
+	fixture   *readOnlyToolFixture
 }
 
 func NewProcessorService(
@@ -44,6 +46,7 @@ func NewProcessorService(
 	ruleRepo SharedRuleStore,
 	evaluator *permission.Evaluator,
 	llmClient llm.Client,
+	memory *MemoryService,
 ) (*ProcessorService, error) {
 	if msgRepo == nil || chatRepo == nil || toolRepo == nil || ruleRepo == nil || evaluator == nil || llmClient == nil {
 		return nil, errors.New("processor_service: dependencies must not be nil")
@@ -55,6 +58,7 @@ func NewProcessorService(
 		ruleRepo:  ruleRepo,
 		evaluator: evaluator,
 		llmClient: llmClient,
+		memory:    memory,
 	}, nil
 }
 
@@ -143,11 +147,26 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 
 	procCtx, cancel := context.WithTimeout(ctx, DefaultLLMTimeout)
 	defer cancel()
+	if cleanReq == chat.OwnerRegistrationID && len(history) > 0 {
+		s.addMemoryContext(procCtx, cleanReq, cleanChatID, history[len(history)-1], llmHistory)
+	}
 	if err := procCtx.Err(); err != nil {
 		return nil, err
 	}
 
-	resp, err := s.llmClient.GenerateContent(procCtx, llmHistory, llmTools)
+	client := s.llmClient
+	fixtureEnabled := false
+	if definition, allowed := s.fixtureFor(cleanReq, chat); allowed {
+		if provider, ok := client.(fixtureSessionProvider); ok {
+			client, err = provider.FixtureSession(procCtx)
+			if err != nil {
+				return nil, err
+			}
+			fixtureEnabled = true
+			llmTools = []tools.Definition{definition}
+		}
+	}
+	resp, err := client.GenerateContent(procCtx, llmHistory, llmTools)
 	if err != nil {
 		return nil, err
 	}
@@ -155,8 +174,17 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		return nil, err
 	}
 
-	if resp != nil && len(resp.FunctionCalls) > 0 {
+	if fixtureEnabled && (resp == nil || len(resp.FunctionCalls) == 0) {
 		return nil, ErrToolExecutionUnavailable
+	}
+	if resp != nil && len(resp.FunctionCalls) > 0 {
+		if !fixtureEnabled {
+			return nil, ErrToolExecutionUnavailable
+		}
+		resp, err = s.completeFixture(procCtx, client, cleanReq, chat, llmHistory, resp)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if resp == nil || strings.TrimSpace(resp.Text) == "" {
