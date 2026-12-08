@@ -32,7 +32,7 @@ func (m *mockLLMClient) GenerateContent(ctx context.Context, history []llm.Messa
 }
 
 type errMockMessageStore struct {
-	MessageStore
+	ProcessorMessageStore
 	createErr error
 }
 
@@ -40,10 +40,10 @@ func (m *errMockMessageStore) Create(msg storage.Message) error {
 	if m.createErr != nil {
 		return m.createErr
 	}
-	return m.MessageStore.Create(msg)
+	return m.ProcessorMessageStore.Create(msg)
 }
 
-func setupTestProcessorService(t *testing.T, llmClient llm.Client) (*ProcessorService, *MessageService, *ChatService, *RegistrationService, MessageStore, *storage.ChatRepository, *storage.SharedRuleRepository, *storage.ToolRepository, *permission.Evaluator) {
+func setupTestProcessorService(t *testing.T, llmClient llm.Client) (*ProcessorService, *MessageService, *ChatService, *RegistrationService, *storage.MessageRepository, *storage.ChatRepository, *storage.SharedRuleRepository, *storage.ToolRepository, *permission.Evaluator) {
 	db, err := sql.Open("sqlite", ":memory:?cache=shared")
 	if err != nil {
 		t.Fatalf("falha ao abrir banco sqlite em memória: %v", err)
@@ -170,8 +170,8 @@ func TestProcessorService_ProcessChat_PersistFailure(t *testing.T) {
 	}
 
 	errStore := &errMockMessageStore{
-		MessageStore: realMsgRepo,
-		createErr:    errors.New("falha simulada de gravação no banco SQLite"),
+		ProcessorMessageStore: realMsgRepo,
+		createErr:             errors.New("falha simulada de gravação no banco SQLite"),
 	}
 
 	procSvcWithErr, _ := NewProcessorService(errStore, chatRepo, toolRepo, ruleRepo, evaluator, mockClient)

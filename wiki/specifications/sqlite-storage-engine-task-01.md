@@ -222,6 +222,8 @@ PRAGMA journal_mode = WAL;
 Ready (Conexão configurada com sucesso)
 ```
 
+Each physical connection runs the first three PRAGMAs before the SQLite driver gives it to the pool. `Open` sets the database's journal mode after configuring the first connection. `TestStorageEngine_PoolPragmas` checks both sets of settings with two connections checked out simultaneously.
+
 ---
 
 ## 11. Justificativa da Criação Automática de Diretórios

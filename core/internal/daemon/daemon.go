@@ -3,13 +3,16 @@ package daemon
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/GkIgor/jay-ia/core/internal/api"
 	"github.com/GkIgor/jay-ia/core/internal/ipc"
@@ -42,7 +45,12 @@ type Daemon struct {
 	server    *ipc.Server
 	ctx       context.Context
 	cancelCtx context.CancelFunc
+	stopOnce  sync.Once
+	stopped   chan struct{}
+	stopErr   error
 }
+
+const shutdownTimeout = 5 * time.Second
 
 func New() (*Daemon, error) {
 	dbPath := resolveDatabasePath()
@@ -50,96 +58,97 @@ func New() (*Daemon, error) {
 }
 
 func NewDaemon(dbPath string) (*Daemon, error) {
-	ctx, cancel := context.WithCancel(context.Background())
+	return newDaemon(dbPath, buildLLMClient)
+}
+
+func newDaemon(dbPath string, newLLMClient func() (llm.Client, error)) (_ *Daemon, err error) {
+	router := api.NewRouter()
+	server, err := ipc.NewRawServer(router.Dispatch)
+	if err != nil {
+		return nil, fmt.Errorf("daemon: failed to reserve IPC socket: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, server.Close())
+		}
+	}()
 
 	engine, err := buildStorage(dbPath)
 	if err != nil {
-		cancel()
 		return nil, fmt.Errorf("daemon: failed to initialize database: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, engine.Close())
+		}
+	}()
 
 	repos, err := buildRepositories(engine.DB())
 	if err != nil {
-		cancel()
-		_ = engine.Close()
 		return nil, fmt.Errorf("daemon: failed to initialize repositories: %w", err)
 	}
 
-	llmClient, err := buildLLMClient()
+	llmClient, err := newLLMClient()
 	if err != nil {
-		cancel()
-		_ = engine.Close()
 		return nil, fmt.Errorf("daemon: failed to initialize LLM provider: %w", err)
 	}
 
 	services, err := buildServices(repos, llmClient)
 	if err != nil {
-		cancel()
-		_ = engine.Close()
 		return nil, fmt.Errorf("daemon: failed to initialize services: %w", err)
 	}
 
-	router, err := buildHandlersAndRouter(services)
-	if err != nil {
-		cancel()
-		_ = engine.Close()
+	if err := registerHandlers(router, services); err != nil {
 		return nil, fmt.Errorf("daemon: failed to register RPC routes: %w", err)
 	}
 
-	server, err := buildServer(router)
-	if err != nil {
-		cancel()
-		_ = engine.Close()
-		return nil, fmt.Errorf("daemon: failed to start IPC server: %w", err)
-	}
-
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Daemon{
 		engine:    engine,
 		router:    router,
 		server:    server,
 		ctx:       ctx,
 		cancelCtx: cancel,
+		stopped:   make(chan struct{}),
 	}, nil
 }
 
 func (d *Daemon) Start() error {
 	log.Println("Starting the Jay Core daemon.")
+	runCtx, stopSignals := signal.NotifyContext(d.ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
 
 	if err := d.server.Start(); err != nil {
-		return fmt.Errorf("daemon: failed to start IPC socket server: %w", err)
+		return errors.Join(fmt.Errorf("daemon: failed to start IPC socket server: %w", err), d.Stop())
 	}
 
 	log.Println("The Jay Core daemon is ready for IPC requests.")
-
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-
-	sig := <-sigChan
-	log.Printf("Received termination signal (%v). Shutting down the daemon.", sig)
-
+	<-runCtx.Done()
 	return d.Stop()
 }
 
 func (d *Daemon) Stop() error {
-	log.Println("Stopping the Jay Core daemon.")
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	return d.Shutdown(ctx)
+}
 
-	if d.cancelCtx != nil {
+func (d *Daemon) Shutdown(ctx context.Context) error {
+	d.stopOnce.Do(func() {
 		d.cancelCtx()
+		go func() {
+			log.Println("Stopping the Jay Core daemon.")
+			serverErr := d.server.Close()
+			d.stopErr = errors.Join(serverErr, d.engine.Close())
+			close(d.stopped)
+		}()
+	})
+	select {
+	case <-d.stopped:
+		return d.stopErr
+	case <-ctx.Done():
+		return fmt.Errorf("daemon: waiting for shutdown: %w", ctx.Err())
 	}
-
-	if d.server != nil {
-		d.server.Stop()
-	}
-
-	if d.engine != nil {
-		if err := d.engine.Close(); err != nil {
-			log.Printf("failed to close SQLite connections: %v", err)
-			return err
-		}
-	}
-
-	log.Println("The Jay Core daemon stopped successfully.")
-	return nil
 }
 
 func (d *Daemon) Router() *api.Router {
@@ -274,44 +283,38 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 	}, nil
 }
 
-func buildHandlersAndRouter(services *Services) (*api.Router, error) {
-	router := api.NewRouter()
-
+func registerHandlers(router *api.Router, services *Services) error {
 	regHandler, err := api.NewRegistrationHandler(services.RegSvc)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	regHandler.RegisterRoutes(router)
 
 	chatHandler, err := api.NewChatHandler(services.ChatSvc)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	chatHandler.RegisterRoutes(router)
 
 	msgHandler, err := api.NewMessageHandler(services.MsgSvc)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	msgHandler.RegisterRoutes(router)
 
 	toolHandler, err := api.NewToolHandler(services.ToolSvc)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	toolHandler.RegisterRoutes(router)
 
 	procHandler, err := api.NewProcessorHandler(services.ProcessorSvc)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	procHandler.RegisterRoutes(router)
 
-	return router, nil
-}
-
-func buildServer(router *api.Router) (*ipc.Server, error) {
-	return ipc.NewRawServer(router.Dispatch)
+	return nil
 }
 
 func resolveDatabasePath() string {

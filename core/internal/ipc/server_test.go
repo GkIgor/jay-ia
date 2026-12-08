@@ -28,7 +28,7 @@ func TestIPCServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create IPC server: %v", err)
 	}
-	defer server.Stop()
+	defer server.Close()
 
 	expectedSocketPath := filepath.Join(tempDir, "jay", "jay.sock")
 	if server.socketPath != expectedSocketPath {

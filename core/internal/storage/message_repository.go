@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -178,6 +179,34 @@ func (r *MessageRepository) ListByChat(chatID string, sinceSequenceNo int, limit
 	if err != nil {
 		return nil, fmt.Errorf("storage: failed to list messages for chat %s: %w", chatID, err)
 	}
+	return scanMessageRows(rows)
+}
+
+func (r *MessageRepository) ListRecentByChat(chatID string, limit int) ([]*Message, error) {
+	if strings.TrimSpace(chatID) == "" || limit <= 0 {
+		return nil, ErrInvalidArgument
+	}
+
+	query := `
+		SELECT id, chat_id, author_type, author_id, role, content, content_type, status, sequence_no, metadata_json, created_at, updated_at
+		FROM messages
+		WHERE chat_id = ? AND status != ?
+		ORDER BY sequence_no DESC
+		LIMIT ?;
+	`
+	rows, err := r.db.Query(query, chatID, MessageDeleted, limit)
+	if err != nil {
+		return nil, fmt.Errorf("storage: failed to list recent messages for chat %s: %w", chatID, err)
+	}
+	msgs, err := scanMessageRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	slices.Reverse(msgs)
+	return msgs, nil
+}
+
+func scanMessageRows(rows *sql.Rows) ([]*Message, error) {
 	defer rows.Close()
 
 	msgs := []*Message{}

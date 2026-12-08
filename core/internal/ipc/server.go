@@ -3,11 +3,11 @@ package ipc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"github.com/GkIgor/jay-ia/sdk/ipc"
@@ -20,14 +20,26 @@ type IPCEvent struct {
 
 type Server struct {
 	socketPath string
-	listener   net.Listener
-	quit       chan struct{}
+	lock       *os.File
 	handler    func(ipc.Message) ipc.Message
 	rawHandler func(ctx context.Context, rawRequest []byte) []byte
 
-	mu      sync.RWMutex
-	clients map[net.Conn]chan interface{}
+	mu       sync.Mutex
+	listener net.Listener
+	closing  bool
+	clients  map[*ipcClient]struct{}
+	workers  sync.WaitGroup
+	stopOnce sync.Once
+	stopErr  error
 }
+
+type ipcClient struct {
+	conn   net.Conn
+	cancel context.CancelFunc
+	outbox chan any
+}
+
+const clientQueueSize = 100
 
 func NewServer(handler func(ipc.Message) ipc.Message) (*Server, error) {
 	return newServerInternal(handler, nil)
@@ -39,170 +51,192 @@ func NewRawServer(rawHandler func(ctx context.Context, rawRequest []byte) []byte
 
 func newServerInternal(handler func(ipc.Message) ipc.Message, rawHandler func(ctx context.Context, rawRequest []byte) []byte) (*Server, error) {
 	socketPath := getSocketPath()
-
-	if err := os.MkdirAll(filepath.Dir(socketPath), 0700); err != nil {
-		return nil, fmt.Errorf("failed to create socket directory: %w", err)
+	lock, err := reserveSocket(socketPath)
+	if err != nil {
+		return nil, err
 	}
-
-	_ = os.Remove(socketPath)
-
 	return &Server{
 		socketPath: socketPath,
-		quit:       make(chan struct{}),
+		lock:       lock,
 		handler:    handler,
 		rawHandler: rawHandler,
-		clients:    make(map[net.Conn]chan interface{}),
+		clients:    make(map[*ipcClient]struct{}),
 	}, nil
 }
 
-func getSocketPath() string {
-	xdgRuntimeDir := os.Getenv("XDG_RUNTIME_DIR")
-	if xdgRuntimeDir != "" {
-		return filepath.Join(xdgRuntimeDir, "jay", "jay.sock")
-	}
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "/tmp/jay/jay.sock"
-	}
-	return filepath.Join(home, ".jay", "jay.sock")
-}
-
 func (s *Server) Start() error {
-	l, err := net.Listen("unix", s.socketPath)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return net.ErrClosed
+	}
+	if s.listener != nil {
+		return fmt.Errorf("IPC server is already started")
+	}
+
+	listener, err := net.Listen("unix", s.socketPath)
 	if err != nil {
 		return fmt.Errorf("failed to listen on %s: %w", s.socketPath, err)
 	}
-	s.listener = l
-	log.Printf("IPC Server listening on %s", s.socketPath)
+	s.listener = listener
+	log.Printf("IPC server listening on %s", s.socketPath)
 
-	go s.acceptLoop()
+	s.workers.Go(func() { s.acceptLoop(listener) })
 	return nil
 }
 
-func (s *Server) acceptLoop() {
+func (s *Server) acceptLoop(listener net.Listener) {
 	for {
-		conn, err := s.listener.Accept()
+		conn, err := listener.Accept()
 		if err != nil {
-			select {
-			case <-s.quit:
-				return
-			default:
-				log.Printf("IPC Accept error: %v", err)
-				continue
+			if !errors.Is(err, net.ErrClosed) {
+				log.Printf("IPC accept failed: %v", err)
 			}
-		}
-		go s.handleConnection(conn)
-	}
-}
-
-func (s *Server) handleConnection(conn net.Conn) {
-	writeChan := make(chan interface{}, 100)
-
-	s.mu.Lock()
-	s.clients[conn] = writeChan
-	s.mu.Unlock()
-
-	defer func() {
-		s.mu.Lock()
-		delete(s.clients, conn)
-		s.mu.Unlock()
-		close(writeChan)
-		conn.Close()
-		log.Printf("IPC Client disconnected: %s", conn.RemoteAddr())
-	}()
-
-	log.Printf("IPC Client connected: %s", conn.RemoteAddr())
-
-	go func() {
-		encoder := json.NewEncoder(conn)
-		for msg := range writeChan {
-			if rawBytes, ok := msg.([]byte); ok {
-				var rawMsg json.RawMessage = rawBytes
-				if err := encoder.Encode(rawMsg); err != nil {
-					log.Printf("Failed to encode raw message: %v", err)
-					conn.Close()
-					return
-				}
-			} else {
-				if err := encoder.Encode(msg); err != nil {
-					log.Printf("Failed to encode message: %v", err)
-					conn.Close()
-					return
-				}
-			}
-		}
-	}()
-
-	decoder := json.NewDecoder(conn)
-	for {
-		var raw json.RawMessage
-		if err := decoder.Decode(&raw); err != nil {
-			log.Printf("IPC connection closed or decode error: %v", err)
 			return
 		}
 
-		go func(rawBytes []byte) {
-			log.Printf("[IPC] Request received (%d bytes)", len(rawBytes))
-			defer func() {
-				if r := recover(); r != nil {
-					log.Printf("IPC response dropped because client disconnected: %v", r)
-				}
-			}()
+		s.mu.Lock()
+		if s.closing {
+			s.mu.Unlock()
+			_ = conn.Close()
+			return
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		client := &ipcClient{conn: conn, cancel: cancel, outbox: make(chan any, clientQueueSize)}
+		s.clients[client] = struct{}{}
+		s.workers.Go(func() { s.handleConnection(ctx, client) })
+		s.mu.Unlock()
+	}
+}
 
-			if s.rawHandler != nil {
-				respBytes := s.rawHandler(context.Background(), rawBytes)
-				select {
-				case writeChan <- respBytes:
-				default:
-					log.Printf("Write queue full for %s, dropping response", conn.RemoteAddr())
-				}
+func (s *Server) handleConnection(ctx context.Context, client *ipcClient) {
+	pending := make(chan json.RawMessage, clientQueueSize)
+	var workers sync.WaitGroup
+	defer func() {
+		client.cancel()
+		_ = client.conn.Close()
+		workers.Wait()
+
+		s.mu.Lock()
+		delete(s.clients, client)
+		s.mu.Unlock()
+	}()
+
+	workers.Go(func() { client.writeReplies(ctx) })
+	workers.Go(func() { s.processRequests(ctx, client, pending) })
+	decoder := json.NewDecoder(client.conn)
+	for {
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil || ctx.Err() != nil {
+			return
+		}
+		select {
+		case pending <- raw:
+		default:
+			log.Printf("IPC request queue full, closing client connection")
+			return
+		}
+	}
+}
+
+func (client *ipcClient) writeReplies(ctx context.Context) {
+	encoder := json.NewEncoder(client.conn)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case reply := <-client.outbox:
+			if err := encoder.Encode(reply); err != nil {
+				client.cancel()
+				_ = client.conn.Close()
 				return
 			}
+		}
+	}
+}
 
-			var msg ipc.Message
-			if err := json.Unmarshal(rawBytes, &msg); err != nil {
+func (s *Server) processRequests(ctx context.Context, client *ipcClient, pending <-chan json.RawMessage) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("IPC request handler panicked: %v", recovered)
+			client.cancel()
+			_ = client.conn.Close()
+		}
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case raw := <-pending:
+			if ctx.Err() != nil {
 				return
 			}
-
-			var resp ipc.Message
-			if s.handler != nil {
-				resp = s.handler(msg)
-			} else {
-				resp = ipc.Message{
-					Type: "response",
-					Payload: ipc.Response{
-						Status: "error",
-						Data:   "No message handler configured",
-					},
-				}
+			reply := s.dispatch(ctx, raw)
+			if reply == nil {
+				continue
 			}
-
 			select {
-			case writeChan <- resp:
-			default:
-				log.Printf("Write queue full for %s, dropping response", conn.RemoteAddr())
+			case <-ctx.Done():
+				return
+			case client.outbox <- reply:
 			}
-		}(raw)
+		}
+	}
+}
+
+func (s *Server) dispatch(ctx context.Context, raw json.RawMessage) any {
+	if s.rawHandler != nil {
+		return json.RawMessage(s.rawHandler(ctx, raw))
+	}
+	var msg ipc.Message
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		return nil
+	}
+	if s.handler != nil {
+		return s.handler(msg)
+	}
+	return ipc.Message{
+		Type: "response",
+		Payload: ipc.Response{
+			Status: "error",
+			Data:   "No message handler configured",
+		},
 	}
 }
 
 func (s *Server) Broadcast(event IPCEvent) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return
+	}
 
-	for _, writeChan := range s.clients {
+	for client := range s.clients {
 		select {
-		case writeChan <- event:
+		case client.outbox <- event:
 		default:
-			log.Printf("Broadcast queue full, dropping event")
+			log.Printf("IPC write queue full, dropping broadcast event")
 		}
 	}
 }
 
-func (s *Server) Stop() {
-	close(s.quit)
-	if s.listener != nil {
-		s.listener.Close()
-	}
+func (s *Server) Close() error {
+	s.stopOnce.Do(func() {
+		s.mu.Lock()
+		s.closing = true
+		if s.listener != nil {
+			s.stopErr = s.listener.Close()
+		}
+		for client := range s.clients {
+			client.cancel()
+			_ = client.conn.Close()
+		}
+		s.mu.Unlock()
+
+		s.workers.Wait()
+		// Keep the lock file on disk so each instance locks the same inode.
+		s.stopErr = errors.Join(s.stopErr, s.lock.Close())
+	})
+	return s.stopErr
 }

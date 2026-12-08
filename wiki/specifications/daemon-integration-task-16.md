@@ -40,7 +40,7 @@ A **Task 16** consolida a Fio Condutor da aplicação no executável headless `j
    ├── buildRepositories()     -> Repositories (Registration, SharedRule, Chat, Message, Tool)
    ├── buildServices()         -> PermissionEvaluator & LLMClient + 5 Serviços de Aplicação
    ├── buildHandlersAndRouter()-> Router RPC com os 5 Handlers (19 rotas cadastradas)
-   └── buildServer()           -> Unix Domain Socket Server (ipc.Server em XDG_RUNTIME_DIR/jay.sock)
+   └── ipc.NewRawServer()      -> Unix Domain Socket Server (XDG_RUNTIME_DIR/jay/jay.sock)
 ```
 
 ---
@@ -48,9 +48,17 @@ A **Task 16** consolida a Fio Condutor da aplicação no executável headless `j
 ## 3. Critérios de Aceite da Task
 
 - [ ] Executável `jayd` compilado com sucesso (`go build ./core/cmd/jayd`).
-- [ ] Bootstrap modularizado via builders privados (`buildStorage`, `buildRepositories`, `buildServices`, `buildHandlersAndRouter`, `buildServer`).
+- [ ] Bootstrap modularizado via builders privados (`buildStorage`, `buildRepositories`, `buildServices`, `registerHandlers`).
 - [ ] Validação estrita de `LLM_PROVIDER` desconhecido com retorno de erro explícito.
 - [ ] Conexão transparente via Unix Domain Socket entre os envelopes do SDK IPC e o Router RPC.
-- [ ] Encerramento gracioso ordenado (`cancelCtx` → `server.Stop` → `engine.Close`).
+- [ ] Encerramento gracioso ordenado (`server.Close` → `engine.Close`).
 - [ ] `go vet ./...` e `go test ./...` sem falhas em todo o repositório.
 - [ ] 100% dos testes aprovados sob concorrência (`-race`).
+
+## Runtime lifecycle
+
+- Reserve the socket before opening SQLite. Keep an exclusive advisory lock on the persistent sibling file `jay.sock.lock` while the IPC server owns the endpoint. A running listener without a lock file also blocks startup. Remove an existing socket only after a local probe reports connection refused and the socket inode matches the one inspected before the probe.
+- Read from the socket independently of request processing. Each connection executes RPCs and emits their replies in arrival order. The request queue has 100 pending slots in addition to an active request. Exceeding that capacity closes the session and cancels its context. Concurrent connections remain independent.
+- Treat read EOF as session termination and cancel the active RPC. Unix stream EOF also occurs on a write half-close. Clients must keep both directions open until they receive all expected replies.
+- On shutdown, close the listener, cancel connection contexts, close accepted sockets, and wait for their handlers before closing SQLite. `Stop` waits up to five seconds. `Shutdown(ctx)` uses the caller's deadline. If it expires, cleanup continues while the process remains alive, and storage stays open until the handlers return. The `jayd` executable reports a shutdown error and exits on that deadline.
+- Verify with the IPC and daemon lifecycle tests. They cover socket reservation and recovery, request order and queue overflow, EOF, pipelined RPCs, canceled inference, shutdown deadlines, and the recent-history regression. Tests use isolated runtime directories, disposable SQLite databases, and local providers.

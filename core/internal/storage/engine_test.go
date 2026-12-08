@@ -1,8 +1,63 @@
 package storage
 
 import (
+	"database/sql"
+	"path/filepath"
 	"testing"
 )
+
+func TestStorageEngine_PoolPragmas(t *testing.T) {
+	const timeout = 1234
+	engine, err := NewStorageEngine(Config{
+		DatabasePath:  filepath.Join(t.TempDir(), "pool.db"),
+		BusyTimeoutMs: timeout,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Open(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := engine.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	ctx := t.Context()
+	first, err := engine.DB().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := engine.DB().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+
+	for i, conn := range []*sql.Conn{first, second} {
+		for _, want := range []struct {
+			query string
+			value int
+		}{
+			{"PRAGMA foreign_keys", 1},
+			{"PRAGMA busy_timeout", timeout},
+			{"PRAGMA synchronous", 1},
+		} {
+			var value int
+			if err := conn.QueryRowContext(ctx, want.query).Scan(&value); err != nil {
+				t.Fatal(err)
+			}
+			if value != want.value {
+				t.Errorf("connection %d: %s = %d, want %d", i+1, want.query, value, want.value)
+			}
+		}
+		var mode string
+		if err := conn.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+			t.Errorf("connection %d: journal_mode = %q, error = %v", i+1, mode, err)
+		}
+	}
+}
 
 func TestStorageEngine_New(t *testing.T) {
 	t.Run("Configuração Inválida - Caminho Vazio", func(t *testing.T) {

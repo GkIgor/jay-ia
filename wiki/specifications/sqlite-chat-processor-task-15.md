@@ -14,7 +14,7 @@ Tasks 11 through 14 introduced the services for registrations, chats, message CR
 
 Task 15 connects IPC to `llm.Client` through `ProcessorService`:
 
-- `MsgProcessChat (350)` starts inference for a chat. The service loads active messages, checks which available tools the requester can access, calls the LLM, and persists the generated reply atomically in sequence as `AuthorAgent` and `RoleAssistant`.
+- `MsgProcessChat (350)` starts inference for a chat. The service loads up to the 100 most recent non-deleted messages in chronological order, checks which available tools the requester can access, calls the LLM, and persists the generated reply atomically in sequence as `AuthorAgent` and `RoleAssistant`. The latest user message is included through the history query. `MsgGetMessages (303)` keeps its forward cursor pagination.
 - The current workflow returns `5001` (`ErrNotImplemented`) with a structured error when an LLM response contains a tool call. Consent and execution still require a pull-compatible contract and tool isolation as defined by ADRs 0006 and 0007.
 - The proposed integration for `trigger_agent = true` in `MsgCreateMessage (300)` has the message service call `ProcessorService.ProcessChat` and populate `ProcessedMessage` in `CreateMessageResponse`.
 
@@ -58,5 +58,6 @@ Task 15 connects IPC to `llm.Client` through `ProcessorService`:
 - [ ] Filter authorized tools by `requesterID`.
 - [ ] Persist generated messages with `AuthorAgent` and `RoleAssistant`.
 - [ ] Run unit tests with `llm.MockClient` without third-party API keys or network access.
+- [x] Verify the history window through the daemon IPC server with a temporary SQLite database and an in-process provider. `TestDaemon_IPC_RecentHistory` checks message order, deletion filtering, a single copy of the latest message, and forward cursor pagination.
 - [ ] Pass `go vet ./...` and `go test ./...` across the repository.
 - [ ] Pass all tests with `-race`.

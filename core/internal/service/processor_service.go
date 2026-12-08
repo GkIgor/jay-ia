@@ -21,8 +21,14 @@ const (
 
 var ErrToolExecutionUnavailable = errors.New("tool execution is unavailable in this workflow")
 
+type ProcessorMessageStore interface {
+	Create(msg storage.Message) error
+	FindByID(id string) (*storage.Message, error)
+	ListRecentByChat(chatID string, limit int) ([]*storage.Message, error)
+}
+
 type ProcessorService struct {
-	msgRepo   MessageStore
+	msgRepo   ProcessorMessageStore
 	chatRepo  ChatStore
 	toolRepo  ToolStore
 	ruleRepo  SharedRuleStore
@@ -32,7 +38,7 @@ type ProcessorService struct {
 }
 
 func NewProcessorService(
-	msgRepo MessageStore,
+	msgRepo ProcessorMessageStore,
 	chatRepo ChatStore,
 	toolRepo ToolStore,
 	ruleRepo SharedRuleStore,
@@ -85,12 +91,19 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		}
 	}
 
-	lockVal, _ := s.chatLocks.LoadOrStore(cleanChatID, &sync.Mutex{})
-	chatMutex := lockVal.(*sync.Mutex)
-	chatMutex.Lock()
-	defer chatMutex.Unlock()
+	gateValue, _ := s.chatLocks.LoadOrStore(cleanChatID, make(chan struct{}, 1))
+	gate := gateValue.(chan struct{})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
-	history, err := s.msgRepo.ListByChat(cleanChatID, 0, DefaultHistoryLimit)
+	history, err := s.msgRepo.ListRecentByChat(cleanChatID, DefaultHistoryLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -130,9 +143,15 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 
 	procCtx, cancel := context.WithTimeout(ctx, DefaultLLMTimeout)
 	defer cancel()
+	if err := procCtx.Err(); err != nil {
+		return nil, err
+	}
 
 	resp, err := s.llmClient.GenerateContent(procCtx, llmHistory, llmTools)
 	if err != nil {
+		return nil, err
+	}
+	if err := procCtx.Err(); err != nil {
 		return nil, err
 	}
 
