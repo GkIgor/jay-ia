@@ -48,10 +48,12 @@ func (c *ChatGPTClient) GenerateContent(ctx context.Context, history []Message, 
 	if err != nil {
 		return nil, err
 	}
+
 	token, err := c.accessToken(ctx)
 	if err != nil {
 		return nil, err
 	}
+
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, chatGPTResponses, bytes.NewReader(payload))
 	if err != nil {
 		return nil, errors.New("cannot construct ChatGPT Responses request")
@@ -59,6 +61,7 @@ func (c *ChatGPTClient) GenerateContent(ctx context.Context, history []Message, 
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "text/event-stream")
 	request.Header.Set("Authorization", "Bearer "+token)
+
 	response, err := c.http.Do(request)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -67,14 +70,17 @@ func (c *ChatGPTClient) GenerateContent(ctx context.Context, history []Message, 
 		return nil, errors.New("ChatGPT Responses transport failed")
 	}
 	defer response.Body.Close()
+
 	if response.StatusCode != http.StatusOK {
 		return nil, responseHTTPError(response)
 	}
+
 	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
 	missingMediaType := len(response.Header.Values("Content-Type")) == 0
 	if mediaType != "text/event-stream" && !missingMediaType {
 		return nil, unexpectedChatGPTMediaType(response, mediaType)
 	}
+
 	result, err := readChatGPTStream(ctx, response.Body, c.fixture)
 	if err != nil && missingMediaType {
 		return nil, fmt.Errorf("%w: %v", unexpectedChatGPTMediaType(response, ""), err)
@@ -106,6 +112,7 @@ func responseHTTPError(response *http.Response) error {
 		Error struct{ Code string }
 	}
 	_ = json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&payload)
+
 	message := fmt.Sprintf("ChatGPT Responses returned HTTP %d", response.StatusCode)
 	switch payload.Error.Code {
 	case "subscription_sharing_user_not_eligible", "subscription_sharing_usage_limit_exceeded",
@@ -130,20 +137,27 @@ func chatGPTRequestID(response *http.Response) string {
 
 func readChatGPTStream(ctx context.Context, body io.Reader, fixture bool) (*Response, error) {
 	const maxEvent = 2 << 20
-	const maxText = 8 << 20
+	eventLimit, textLimit := maxEvent, 8<<20
+	if fixture {
+		body = io.LimitReader(body, 512<<10)
+		eventLimit, textLimit = maxFixtureReplayBytes*2, 8<<10
+	}
+
 	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 16<<10), maxEvent)
+	scanner.Buffer(make([]byte, 16<<10), eventLimit)
 	var text, data strings.Builder
+
 	for scanner.Scan() {
 		line := scanner.Text()
 		if value, ok := strings.CutPrefix(line, "data:"); ok {
-			if data.Len()+len(value)+1 > maxEvent {
+			if data.Len()+len(value)+1 > eventLimit {
 				return nil, errors.New("ChatGPT event exceeded the response limit")
 			}
 			data.WriteString(strings.TrimPrefix(value, " "))
 			data.WriteByte('\n')
 			continue
 		}
+
 		if line != "" {
 			if !strings.HasPrefix(line, ":") && !strings.HasPrefix(line, "event:") &&
 				!strings.HasPrefix(line, "id:") && !strings.HasPrefix(line, "retry:") {
@@ -154,6 +168,7 @@ func readChatGPTStream(ctx context.Context, body io.Reader, fixture bool) (*Resp
 		if data.Len() == 0 {
 			continue
 		}
+
 		var event struct {
 			Type, Delta string
 			Response    struct {
@@ -164,9 +179,10 @@ func readChatGPTStream(ctx context.Context, body io.Reader, fixture bool) (*Resp
 			return nil, errors.New("invalid ChatGPT Responses stream event")
 		}
 		data.Reset()
+
 		switch event.Type {
 		case "response.output_text.delta":
-			if text.Len()+len(event.Delta) > maxText {
+			if text.Len()+len(event.Delta) > textLimit {
 				return nil, errors.New("ChatGPT text exceeded the response limit")
 			}
 			text.WriteString(event.Delta)
@@ -186,6 +202,7 @@ func readChatGPTStream(ctx context.Context, body io.Reader, fixture bool) (*Resp
 			return nil, fmt.Errorf("ChatGPT Responses stream ended with %s", event.Type)
 		}
 	}
+
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

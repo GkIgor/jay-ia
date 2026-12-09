@@ -15,7 +15,7 @@ Tasks 11 through 14 introduced the services for registrations, chats, message CR
 Task 15 connects IPC to `llm.Client` through `ProcessorService`:
 
 - `MsgProcessChat (350)` starts inference for a chat. The service loads up to the 100 most recent non-deleted messages in chronological order, checks which available tools the requester can access, calls the LLM, and persists the generated reply atomically in sequence as `AuthorAgent` and `RoleAssistant`. The latest user message is included through the history query. `MsgGetMessages (303)` keeps its forward cursor pagination.
-- The default workflow returns `5001` (`ErrNotImplemented`) with a structured error when an LLM response contains a tool call. The [isolated ChatGPT acceptance fixture](../development/chatgpt-provider.md#isolated-native-tool-acceptance) is an opt-in exception for one authorized read of synthetic data. General tool consent and execution still require a pull-compatible contract and tool isolation as defined by ADRs 0006 and 0007.
+- The default workflow returns `5001` (`ErrNotImplemented`) with a structured error when an LLM response contains a tool call. The [isolated ChatGPT acceptance fixtures](../development/chatgpt-provider.md#isolated-native-tool-acceptance) are opt-in exceptions for one marker read or a bounded sequence of dependent project reads. General tool consent and execution still require a pull-compatible contract and tool isolation as defined by ADRs 0006 and 0007.
 - The proposed integration for `trigger_agent = true` in `MsgCreateMessage (300)` has the message service call `ProcessorService.ProcessChat` and populate `ProcessedMessage` in `CreateMessageResponse`.
 
 ---

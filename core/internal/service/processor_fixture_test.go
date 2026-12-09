@@ -40,10 +40,13 @@ func TestReadOnlyFixtureDenialsNeverReachToolBus(t *testing.T) {
 	provider.RegisterTool(counted)
 	bus := tools.NewToolBus()
 	bus.RegisterProvider(provider)
-	processor.EnableReadOnlyToolFixture("owner", bus)
+	if err := processor.EnableReadOnlyToolFixture("owner", bus, DefaultFixtureToolLimit); err != nil {
+		t.Fatal(err)
+	}
+	definitions := []tools.Definition{native.Describe()}
 	valid := llm.FunctionCall{ID: "call_fixture", Name: tools.ReadOnlyFixtureName, Args: map[string]any{}}
 
-	if _, err := processor.completeFixture(ctx, client, "owner", chat, nil, &llm.Response{FunctionCalls: []llm.FunctionCall{valid}}); !errors.Is(err, ErrToolExecutionUnavailable) {
+	if _, err := processor.completeFixture(ctx, client, "owner", chat, nil, definitions, &llm.Response{FunctionCalls: []llm.FunctionCall{valid}}); !errors.Is(err, ErrToolExecutionUnavailable) {
 		t.Fatal("an unregistered fixture was accepted")
 	}
 	if err := catalog.Register(storage.Tool{ID: tools.ReadOnlyFixtureID, Name: tools.ReadOnlyFixtureName, RegistrationID: "owner"}); err != nil {
@@ -64,7 +67,7 @@ func TestReadOnlyFixtureDenialsNeverReachToolBus(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := processor.completeFixture(ctx, client, tc.requester, chat, nil, &llm.Response{FunctionCalls: tc.calls}); !errors.Is(err, ErrToolExecutionUnavailable) {
+			if _, err := processor.completeFixture(ctx, client, tc.requester, chat, nil, definitions, &llm.Response{FunctionCalls: tc.calls}); !errors.Is(err, ErrToolExecutionUnavailable) {
 				t.Fatalf("expected fixture denial, got %v", err)
 			}
 			if counted.calls != 0 {

@@ -49,3 +49,7 @@
 - [ ] **Task 39: Intelligent Auto-Scroll & Scrollbar Drag** (`CHAT-001`, `CHAT-002`)
 - [ ] **Task 40: Keyboard Shortcuts & Glassmorphism Overlay** (`PERM-001`, `PERM-002`)
 - [ ] **Task 41: Full Feature Homologation Matrix**
+
+## Reuse in the active desktop client
+
+This inventory is a behavioral reference from the Raylib client, not proof that the features shipped in the Qt client. Retain the useful behavior instead of carrying over Raylib renderer or shader internals. In particular, verify browser-like text editing and selection, long text and unbroken URLs staying inside the chat viewport, scrolling and inputs that remain usable after resizing, and layout and interaction lifecycles. Keep the HTML and visual examples subordinate to these behavior checks. The current Qt chat slice renders plain text. A Markdown library such as md4c was raised for the old frontend, not selected for the new one.

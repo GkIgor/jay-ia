@@ -162,3 +162,7 @@ A Fase 3 será considerada concluída somente quando todos os itens abaixo forem
 - O resultado retornar ao LLM após a execução.
 - O LLM utilizar esse resultado para responder ao usuário.
 - Não existir acesso direto da inteligência ao sistema operacional.
+
+## Verified scope of the current tool path
+
+A tool registry or a Tool Bus alone does not satisfy this phase. The acceptance path is a model tool request, permission check, controlled provider execution, tool output returned to the model, and a final response through the normal chat interface. A native read-only test fixture completed that loop with a real Jay ChatGPT session, and was independently repeated using a two-turn conversation. This does not establish general tool execution, write or shell capabilities, or interactive multimodal consent. See the [isolated native tool acceptance](../development/chatgpt-provider.md#isolated-native-tool-acceptance).

@@ -33,8 +33,15 @@ func (*ReadOnlyFixture) Describe() Definition {
 }
 
 func IsReadOnlyFixture(definition Definition) bool {
-	return definition.Name == ReadOnlyFixtureName && len(definition.Parameters) == 0 &&
-		len(definition.Permissions) == 1 && definition.Permissions[0] == readOnlyFixtureGrant
+	id, _, parameter := FixtureIdentity(definition.Name)
+	if id == "" || len(definition.Permissions) != 1 || definition.Permissions[0] != readOnlyFixtureGrant {
+		return false
+	}
+	if parameter == "" {
+		return len(definition.Parameters) == 0
+	}
+	return len(definition.Parameters) == 1 && definition.Parameters[0].Name == parameter &&
+		definition.Parameters[0].Required && definition.Parameters[0].Type == "string"
 }
 
 func ValidFixtureMarker(marker string) bool {

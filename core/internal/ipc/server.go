@@ -55,6 +55,7 @@ func newServerInternal(handler func(ipc.Message) ipc.Message, rawHandler func(ct
 	if err != nil {
 		return nil, err
 	}
+
 	return &Server{
 		socketPath: socketPath,
 		lock:       lock,
@@ -67,6 +68,7 @@ func newServerInternal(handler func(ipc.Message) ipc.Message, rawHandler func(ct
 func (s *Server) Start() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.closing {
 		return net.ErrClosed
 	}
@@ -124,12 +126,14 @@ func (s *Server) handleConnection(ctx context.Context, client *ipcClient) {
 
 	workers.Go(func() { client.writeReplies(ctx) })
 	workers.Go(func() { s.processRequests(ctx, client, pending) })
+
 	decoder := json.NewDecoder(client.conn)
 	for {
 		var raw json.RawMessage
 		if err := decoder.Decode(&raw); err != nil || ctx.Err() != nil {
 			return
 		}
+
 		select {
 		case pending <- raw:
 		default:
@@ -172,10 +176,12 @@ func (s *Server) processRequests(ctx context.Context, client *ipcClient, pending
 			if ctx.Err() != nil {
 				return
 			}
+
 			reply := s.dispatch(ctx, raw)
 			if reply == nil {
 				continue
 			}
+
 			select {
 			case <-ctx.Done():
 				return
@@ -189,10 +195,12 @@ func (s *Server) dispatch(ctx context.Context, raw json.RawMessage) any {
 	if s.rawHandler != nil {
 		return json.RawMessage(s.rawHandler(ctx, raw))
 	}
+
 	var msg ipc.Message
 	if err := json.Unmarshal(raw, &msg); err != nil {
 		return nil
 	}
+
 	if s.handler != nil {
 		return s.handler(msg)
 	}

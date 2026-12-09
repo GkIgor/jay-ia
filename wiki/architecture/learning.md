@@ -54,3 +54,7 @@ Aprender deve alterar a capacidade futura da Jay de responder, planejar e agir c
 ## Regra
 
 Aprender não é apenas armazenar texto. É transformar informação em base consultável pela Jay.
+
+## Distinction from memory and agent context
+
+Memory preserves what Jay can recall. Learning changes how Jay can respond or act later, for example by adopting a reviewed routine or consulting curated knowledge. The discussion used “training” for that adaptation, not as a decision to fine-tune model weights. Short-lived context, conditional long-term memories, durable facts, and standing agent instructions serve different purposes. Ordinary retrieved memory must not be mistaken for standing instructions. The retention rules and mechanism for promoting learned behavior remain open. See [memory architecture](memory.md).

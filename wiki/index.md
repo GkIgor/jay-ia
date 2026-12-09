@@ -106,7 +106,9 @@ Project wiki organization and the proposed internal knowledge base.
 
 Research and ideas that remain exploratory.
 
+- [`future/animation-engine.md`](future/animation-engine.md)
 - [`future/ideas.md`](future/ideas.md)
+- [`future/plugin-runtime.md`](future/plugin-runtime.md)
 - [`future/research.md`](future/research.md)
 - [`future/roadmap.md`](future/roadmap.md)
 

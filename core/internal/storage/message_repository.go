@@ -94,7 +94,6 @@ func (r *MessageRepository) Create(msg Message) error {
 	defer func() { _ = tx.Rollback() }()
 
 	if msg.SequenceNo > 0 {
-
 		var count int
 		err := tx.QueryRow(`SELECT COUNT(1) FROM messages WHERE chat_id = ? AND sequence_no = ?;`, msg.ChatID, msg.SequenceNo).Scan(&count)
 		if err != nil {
@@ -104,7 +103,6 @@ func (r *MessageRepository) Create(msg Message) error {
 			return ErrAlreadyExists
 		}
 	} else {
-
 		var maxSeq int
 		err := tx.QueryRow(`SELECT COALESCE(MAX(sequence_no), 0) + 1 FROM messages WHERE chat_id = ?;`, msg.ChatID).Scan(&maxSeq)
 		if err != nil {

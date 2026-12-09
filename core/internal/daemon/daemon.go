@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -147,6 +148,7 @@ func (d *Daemon) Shutdown(ctx context.Context) error {
 			close(d.stopped)
 		}()
 	})
+
 	select {
 	case <-d.stopped:
 		return d.stopErr
@@ -189,6 +191,7 @@ func buildRepositories(db *sql.DB) (*Repositories, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	ruleRepo, err := storage.NewSharedRuleRepository(db)
 	if err != nil {
 		return nil, err
@@ -201,6 +204,7 @@ func buildRepositories(db *sql.DB) (*Repositories, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	toolRepo, err := storage.NewToolRepository(db)
 	if err != nil {
 		return nil, err
@@ -287,17 +291,46 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 	if err != nil {
 		return nil, err
 	}
+
 	if owner := strings.TrimSpace(os.Getenv("JAY_CHATGPT_FIXTURE_OWNER")); owner != "" {
 		if _, ok := llmClient.(*llm.ChatGPTClient); ok {
+			limit := service.DefaultFixtureToolLimit
+			if configured := os.Getenv("JAY_CHATGPT_FIXTURE_MAX_CALLS"); configured != "" {
+				limit, err = strconv.Atoi(configured)
+				if err != nil || limit < 1 || limit > service.MaxFixtureToolLimit {
+					return nil, fmt.Errorf("JAY_CHATGPT_FIXTURE_MAX_CALLS must be an integer between 1 and %d", service.MaxFixtureToolLimit)
+				}
+			}
+
 			fixture, err := tools.NewReadOnlyFixture()
 			if err != nil {
 				return nil, err
 			}
 			native := tools.NewNativeProvider()
 			native.RegisterTool(fixture)
+			projects, err := tools.NewProjectFixtureTools()
+			if err != nil {
+				return nil, err
+			}
+			for _, tool := range projects {
+				native.RegisterTool(tool)
+			}
+
 			bus := tools.NewToolBus()
 			bus.RegisterProvider(native)
-			procSvc.EnableReadOnlyToolFixture(owner, bus)
+			if err := procSvc.EnableReadOnlyToolFixture(owner, bus, limit); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if owner := strings.TrimSpace(os.Getenv("JAY_CHATGPT_FEEDBACK_OWNER")); owner != "" {
+		if _, ok := llmClient.(*llm.ChatGPTClient); ok {
+			native := tools.NewNativeProvider()
+			native.RegisterTool(tools.NewSuggestTool(owner))
+			bus := tools.NewToolBus()
+			bus.RegisterProvider(native)
+			procSvc.EnableToolFeedback(owner, repos.RegRepo, bus)
 		}
 	}
 

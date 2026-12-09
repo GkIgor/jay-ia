@@ -7,6 +7,10 @@
 - Define contracts before integrating components.
 - Document decisions that would otherwise be implicit.
 
+## Go formatting
+
+- In Go, keep intentional blank lines between steps of a workflow after running gofmt.
+
 ## Architecture
 
 - The Core should depend on interfaces.

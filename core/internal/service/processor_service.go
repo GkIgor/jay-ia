@@ -37,6 +37,7 @@ type ProcessorService struct {
 	memory    *MemoryService
 	chatLocks sync.Map
 	fixture   *readOnlyToolFixture
+	feedback  *toolFeedback
 }
 
 func NewProcessorService(
@@ -83,6 +84,7 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			return nil, err
 		}
+
 		allowed, err := s.evaluator.Evaluate(rules, permission.AccessRequest{
 			RequesterID:     cleanReq,
 			ResourceOwnerID: chat.OwnerRegistrationID,
@@ -147,6 +149,7 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 
 	procCtx, cancel := context.WithTimeout(ctx, DefaultLLMTimeout)
 	defer cancel()
+
 	if cleanReq == chat.OwnerRegistrationID && len(history) > 0 {
 		s.addMemoryContext(procCtx, cleanReq, cleanChatID, history[len(history)-1], llmHistory)
 	}
@@ -155,17 +158,18 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 	}
 
 	client := s.llmClient
-	fixtureEnabled := false
-	if definition, allowed := s.fixtureFor(cleanReq, chat); allowed {
+	var fixtureDefinitions []tools.Definition
+	if definitions := s.chatGPTToolDefinitions(cleanReq, chat); len(definitions) != 0 {
 		if provider, ok := client.(fixtureSessionProvider); ok {
 			client, err = provider.FixtureSession(procCtx)
 			if err != nil {
 				return nil, err
 			}
-			fixtureEnabled = true
-			llmTools = []tools.Definition{definition}
+			fixtureDefinitions = definitions
+			llmTools = definitions
 		}
 	}
+
 	resp, err := client.GenerateContent(procCtx, llmHistory, llmTools)
 	if err != nil {
 		return nil, err
@@ -174,14 +178,15 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		return nil, err
 	}
 
-	if fixtureEnabled && (resp == nil || len(resp.FunctionCalls) == 0) {
+	if len(fixtureDefinitions) == 1 && fixtureDefinitions[0].Name == tools.ReadOnlyFixtureName &&
+		(resp == nil || len(resp.FunctionCalls) == 0) {
 		return nil, ErrToolExecutionUnavailable
 	}
 	if resp != nil && len(resp.FunctionCalls) > 0 {
-		if !fixtureEnabled {
+		if len(fixtureDefinitions) == 0 {
 			return nil, ErrToolExecutionUnavailable
 		}
-		resp, err = s.completeFixture(procCtx, client, cleanReq, chat, llmHistory, resp)
+		resp, err = s.completeFixture(procCtx, client, cleanReq, chat, llmHistory, fixtureDefinitions, resp)
 		if err != nil {
 			return nil, err
 		}
@@ -205,7 +210,6 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 	}
 
 	if err := s.msgRepo.Create(agentMsg); err != nil {
-
 		return nil, err
 	}
 
