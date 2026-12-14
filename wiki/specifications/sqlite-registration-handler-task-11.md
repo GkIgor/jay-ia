@@ -26,6 +26,8 @@ RPC 105 requires a revision from every client, including older clients. The requ
 
 ---
 
+Rule replacement validates every entry before writing. Scope, match type and action bits must be supported. Wildcard and regex patterns must be syntactically valid. Omitted match type and action mask retain the existing exact-match and read defaults. A rejected batch leaves the rules and revision intact.
+
 ## 2. Architecture
 
 ```text

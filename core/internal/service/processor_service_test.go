@@ -101,6 +101,7 @@ func setupTestProcessorService(t *testing.T, llmClient llm.Client) (*ProcessorSe
 		description TEXT NOT NULL DEFAULT '',
 		version TEXT NOT NULL DEFAULT '1.0.0',
 		schema_json TEXT NOT NULL DEFAULT '{}',
+		revision TEXT NOT NULL DEFAULT '',
 		status INTEGER NOT NULL DEFAULT 1,
 		created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
 		updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -121,7 +122,7 @@ func setupTestProcessorService(t *testing.T, llmClient llm.Client) (*ProcessorSe
 	regSvc, _ := NewRegistrationService(regRepo, ruleRepo, evaluator)
 	chatSvc, _ := NewChatService(chatRepo, regRepo, ruleRepo, evaluator)
 	msgSvc, _ := NewMessageService(msgRepo, chatRepo, ruleRepo, evaluator)
-	procSvc, err := NewProcessorService(msgRepo, chatRepo, toolRepo, ruleRepo, evaluator, llmClient, nil)
+	procSvc, err := NewProcessorService(msgRepo, chatRepo, toolRepo, regRepo, ruleRepo, evaluator, llmClient, nil)
 	if err != nil {
 		t.Fatalf("falha ao instanciar ProcessorService: %v", err)
 	}
@@ -174,7 +175,7 @@ func TestProcessorService_ProcessChat_PersistFailure(t *testing.T) {
 		createErr:             errors.New("falha simulada de gravação no banco SQLite"),
 	}
 
-	procSvcWithErr, _ := NewProcessorService(errStore, chatRepo, toolRepo, ruleRepo, evaluator, mockClient, nil)
+	procSvcWithErr, _ := NewProcessorService(errStore, chatRepo, toolRepo, regSvc.regRepo, ruleRepo, evaluator, mockClient, nil)
 
 	_, err = procSvcWithErr.ProcessChat(ctx, "owner_a", chat.ID)
 	if err == nil {
@@ -238,5 +239,40 @@ func TestProcessorService_ProcessChat_ContextTimeout(t *testing.T) {
 	_, err := procSvc.ProcessChat(cancCtx, "owner_a", chat.ID)
 	if err == nil {
 		t.Fatalf("esperava erro de contexto expirado, obteve nil")
+	}
+}
+
+type toolListingClient struct {
+	mockLLMClient
+	definitions []tools.Definition
+}
+
+func (c *toolListingClient) GenerateContent(ctx context.Context, history []llm.Message, definitions []tools.Definition) (*llm.Response, error) {
+	c.definitions = definitions
+	return c.mockLLMClient.GenerateContent(ctx, history, definitions)
+}
+
+func TestProcessorDoesNotAdvertiseCatalogOnlyTools(t *testing.T) {
+	client := &toolListingClient{mockLLMClient: mockLLMClient{
+		response: &llm.Response{Text: "reply"},
+	}}
+	processor, _, chats, registrations, _, _, _, catalog, _ := setupTestProcessorService(t, client)
+	ctx := t.Context()
+	if _, err := registrations.RegisterClient(ctx, "owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	chat, err := chats.CreateChat(ctx, "owner", "Chat", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.Register(storage.Tool{ID: "entry", Name: "example.lookup", RegistrationID: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := processor.ProcessChat(ctx, "owner", chat.ID)
+	if err != nil || reply.Content != "reply" {
+		t.Fatalf("normal chat failed: %v", err)
+	}
+	if len(client.definitions) != 0 {
+		t.Fatalf("model received catalog-only definitions: %+v", client.definitions)
 	}
 }

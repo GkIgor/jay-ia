@@ -41,8 +41,8 @@ func TestMigrationEngine_Run(t *testing.T) {
 	if err != nil {
 		t.Fatalf("falha ao consultar CurrentVersion: %v", err)
 	}
-	if version != 2 {
-		t.Fatalf("expected schema version 2, got %d", version)
+	if version != 3 {
+		t.Fatalf("expected schema version 3, got %d", version)
 	}
 
 	expectedTables := []string{
@@ -94,8 +94,8 @@ func TestMigrationEngine_Idempotency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("falha ao consultar CurrentVersion: %v", err)
 	}
-	if version != 2 {
-		t.Fatalf("expected schema version 2, got %d", version)
+	if version != 3 {
+		t.Fatalf("expected schema version 3, got %d", version)
 	}
 }
 
@@ -127,6 +127,39 @@ func TestMigrationEngine_UpgradeV1WithoutBackfill(t *testing.T) {
 	}
 	if content != "Before v2" || indexed != 0 || episodes != 0 {
 		t.Fatalf("unexpected upgrade state: %q, indexed=%d, episodes=%d", content, indexed, episodes)
+	}
+}
+
+func TestMigrationEngine_UpgradeV2PreservesToolCatalog(t *testing.T) {
+	db := newTestEngine(t).DB()
+	migrator, _ := NewMigrationEngine(db)
+	if err := migrator.apply(1, migrationV1DDLs); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.apply(2, migrationV2DDLs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+		INSERT INTO registrations(id) VALUES ('legacy');
+		INSERT INTO tools(id, registration_id, name, description)
+		VALUES ('entry', 'legacy', 'example.lookup', 'Existing catalog entry');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.Run(); err != nil {
+		t.Fatal(err)
+	}
+	repo, _ := NewToolRepository(db)
+	entry, err := repo.FindByID("entry")
+	if err != nil || entry.RegistrationID != "legacy" || entry.Description != "Existing catalog entry" || len(entry.revision) != 32 {
+		t.Fatalf("catalog entry after upgrade: %+v, %v", entry, err)
+	}
+	if err := migrator.Run(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := repo.FindByID("entry")
+	if err != nil || again.revision != entry.revision {
+		t.Fatalf("re-running migration changed revision: %+v, %v", again, err)
 	}
 }
 

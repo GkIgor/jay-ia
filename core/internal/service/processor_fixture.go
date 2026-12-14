@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/GkIgor/jay-ia/core/internal/llm"
-	"github.com/GkIgor/jay-ia/core/internal/permission"
 	"github.com/GkIgor/jay-ia/core/internal/storage"
 	"github.com/GkIgor/jay-ia/core/internal/tools"
 )
@@ -51,7 +50,7 @@ func (s *ProcessorService) fixtureDefinitions(requester string, chat *storage.Ch
 
 func (s *ProcessorService) fixtureDefinition(requester string, chat *storage.Chat, name string) (tools.Definition, bool) {
 	if s.fixture == nil || requester != s.fixture.owner || chat.Status == storage.ChatDeleted ||
-		requester != chat.OwnerRegistrationID {
+		requester != chat.OwnerRegistrationID || !s.activeToolRegistration(requester) {
 		return tools.Definition{}, false
 	}
 
@@ -62,14 +61,6 @@ func (s *ProcessorService) fixtureDefinition(requester string, chat *storage.Cha
 	registered, err := s.toolRepo.FindByID(id)
 	if err != nil || registered.Status != storage.ToolAvailable || registered.Name != name ||
 		registered.RegistrationID != s.fixture.owner {
-		return tools.Definition{}, false
-	}
-
-	allowed, err := s.evaluator.Evaluate(nil, permission.AccessRequest{
-		RequesterID: requester, ResourceOwnerID: registered.RegistrationID, TargetScope: storage.ScopeTools,
-		ResourceID: registered.ID, RequestedAction: storage.ActionRead | storage.ActionExecute,
-	})
-	if err != nil || !allowed {
 		return tools.Definition{}, false
 	}
 

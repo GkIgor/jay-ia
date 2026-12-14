@@ -48,7 +48,7 @@ Conforme especificado no PRD para o comando IPC `MsgRegisterTool (type = 400)`:
 
 Conforme PRD Seção 5.3:
 1. **Desativação Lógica**: Suportada via `UpdateStatus(id, status)` para transicionar uma ferramenta para `ToolDisabled (2)` ou `ToolDeprecated (3)`.
-2. **Hard Delete**: Suportado via `Delete(id)` (`DELETE FROM tools WHERE id = ?`) ao desregistrar explicitamente a ferramenta via `UnregisterTool`.
+2. **Hard Delete**: The unregister RPC deletes only the entry whose ID, owner, and internal revision were authorized. Shared administration also requires the same sharing-rule revision. SQLite checks these conditions in the delete statement and returns a conflict if they no longer hold. Migration v3 assigns an internal revision to existing entries. Registration and status updates refresh it without changing the public tool version.
 3. **Deleção em Cascata SQL**: Se a `Registration` proprietária for excluída, todas as suas `Tool`s associadas são removidas automaticamente pelo SQLite via `FOREIGN KEY ... ON DELETE CASCADE`.
 
 ---

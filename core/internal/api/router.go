@@ -130,6 +130,8 @@ func mapDomainErrorToIPC(err error) (ipc.ErrorCode, string) {
 		return ipc.ErrNotFound, "record not found"
 	case errors.Is(err, storage.ErrSharedRulesConflict):
 		return ipc.ErrConflict, "Sharing rules changed in another session."
+	case errors.Is(err, storage.ErrToolChanged):
+		return ipc.ErrConflict, "tool or its sharing rules changed"
 	case errors.Is(err, storage.ErrAlreadyExists), errors.Is(err, storage.ErrOwnershipConflict):
 		return ipc.ErrConflict, "resource or ownership conflict"
 	case errors.Is(err, storage.ErrInvalidArgument), errors.Is(err, permission.ErrInvalidArgument):

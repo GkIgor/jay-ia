@@ -363,3 +363,17 @@ func TestEvaluator_ConcurrentAccess(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestEvaluatorRejectsUnknownStoredActionBits(t *testing.T) {
+	rules := []*storage.SharedRule{{
+		TargetScope: storage.ScopeTools, MatchType: storage.MatchExact,
+		Pattern: "entry", AllowedActions: storage.ActionRead | 16,
+	}}
+	allowed, err := NewEvaluator().Evaluate(rules, AccessRequest{
+		RequesterID: "guest", ResourceOwnerID: "owner",
+		TargetScope: storage.ScopeTools, ResourceID: "entry", RequestedAction: storage.ActionRead,
+	})
+	if err != nil || allowed {
+		t.Fatalf("invalid stored rule granted access: allowed=%t, err=%v", allowed, err)
+	}
+}

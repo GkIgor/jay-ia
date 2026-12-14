@@ -81,6 +81,7 @@ func setupTestProcessorRPCEnvironment(t *testing.T) (*Router, *service.Processor
 		description TEXT NOT NULL DEFAULT '',
 		version TEXT NOT NULL DEFAULT '1.0.0',
 		schema_json TEXT NOT NULL DEFAULT '{}',
+		revision TEXT NOT NULL DEFAULT '',
 		status INTEGER NOT NULL DEFAULT 1,
 		created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
 		updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -105,7 +106,7 @@ func setupTestProcessorRPCEnvironment(t *testing.T) (*Router, *service.Processor
 	regSvc, _ := service.NewRegistrationService(regRepo, ruleRepo, evaluator)
 	chatSvc, _ := service.NewChatService(chatRepo, regRepo, ruleRepo, evaluator)
 	msgSvc, _ := service.NewMessageService(msgRepo, chatRepo, ruleRepo, evaluator)
-	procSvc, _ := service.NewProcessorService(msgRepo, chatRepo, toolRepo, ruleRepo, evaluator, mockLLM, nil)
+	procSvc, _ := service.NewProcessorService(msgRepo, chatRepo, toolRepo, regRepo, ruleRepo, evaluator, mockLLM, nil)
 
 	procHandler, _ := NewProcessorHandler(procSvc)
 

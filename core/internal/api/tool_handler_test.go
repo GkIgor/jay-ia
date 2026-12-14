@@ -46,6 +46,7 @@ func setupTestToolRPCEnvironment(t *testing.T) (*Router, *service.ToolService, *
 		description TEXT NOT NULL DEFAULT '',
 		version TEXT NOT NULL DEFAULT '1.0.0',
 		schema_json TEXT NOT NULL DEFAULT '{}',
+		revision TEXT NOT NULL DEFAULT '',
 		status INTEGER NOT NULL DEFAULT 1,
 		created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
 		updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -188,5 +189,20 @@ func TestToolHandler_ListTools_RPC(t *testing.T) {
 	_ = ipc.UnmarshalPayload(respEnv.Payload, &listResp)
 	if len(listResp.Tools) != 2 {
 		t.Fatalf("esperava 2 ferramentas na lista, obteve %d", len(listResp.Tools))
+	}
+}
+
+func TestToolHandler_ListToolsRejectsInvalidFilter(t *testing.T) {
+	router, _, _ := setupTestToolRPCEnvironment(t)
+	req, err := ipc.NewRequestEnvelope(ipc.MsgListTools, "owner", map[string]int{"registration_id": 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response := router.DispatchEnvelope(t.Context(), raw); response.Status != ipc.ErrInvalidFormat {
+		t.Fatalf("expected invalid format, got %d", response.Status)
 	}
 }

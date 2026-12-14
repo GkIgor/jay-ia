@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ type Tool struct {
 	Status         ToolStatus
 	CreatedAt      string
 	UpdatedAt      string
+	revision       string
 }
 
 type ToolRepository struct {
@@ -60,15 +62,16 @@ func (r *ToolRepository) Register(tool Tool) error {
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	query := `
-		INSERT INTO tools (id, registration_id, name, description, version, schema_json, status, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO tools (id, registration_id, name, description, version, schema_json, status, updated_at, revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, lower(hex(randomblob(16))))
 		ON CONFLICT(id) DO UPDATE SET
 			name         = excluded.name,
 			description  = excluded.description,
 			version      = excluded.version,
 			schema_json  = excluded.schema_json,
 			status       = excluded.status,
-			updated_at   = excluded.updated_at
+			updated_at   = excluded.updated_at,
+			revision     = excluded.revision
 		WHERE tools.registration_id = excluded.registration_id;
 	`
 	res, err := r.db.Exec(query, cleanID, cleanRegID, cleanName, tool.Description, tool.Version, tool.SchemaJSON, tool.Status, now)
@@ -82,11 +85,7 @@ func (r *ToolRepository) Register(tool Tool) error {
 	}
 
 	if rows == 0 {
-		var existingOwner string
-		err := r.db.QueryRow(`SELECT registration_id FROM tools WHERE id = ?;`, cleanID).Scan(&existingOwner)
-		if err == nil && existingOwner != cleanRegID {
-			return ErrOwnershipConflict
-		}
+		return ErrOwnershipConflict
 	}
 
 	return nil
@@ -99,14 +98,14 @@ func (r *ToolRepository) FindByID(id string) (*Tool, error) {
 	}
 
 	query := `
-		SELECT id, registration_id, name, description, version, schema_json, status, created_at, updated_at
+		SELECT id, registration_id, name, description, version, schema_json, status, created_at, updated_at, revision
 		FROM tools
 		WHERE id = ?;
 	`
 	row := r.db.QueryRow(query, cleanID)
 
 	var t Tool
-	err := row.Scan(&t.ID, &t.RegistrationID, &t.Name, &t.Description, &t.Version, &t.SchemaJSON, &t.Status, &t.CreatedAt, &t.UpdatedAt)
+	err := row.Scan(&t.ID, &t.RegistrationID, &t.Name, &t.Description, &t.Version, &t.SchemaJSON, &t.Status, &t.CreatedAt, &t.UpdatedAt, &t.revision)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, ErrNotFound
@@ -189,7 +188,7 @@ func (r *ToolRepository) UpdateStatus(id string, status ToolStatus) error {
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
-	query := `UPDATE tools SET status = ?, updated_at = ? WHERE id = ?;`
+	query := `UPDATE tools SET status = ?, updated_at = ?, revision = lower(hex(randomblob(16))) WHERE id = ?;`
 	res, err := r.db.Exec(query, status, now, cleanID)
 	if err != nil {
 		return mapToolError(err)
@@ -219,6 +218,28 @@ func (r *ToolRepository) Delete(id string) error {
 		return mapToolError(err)
 	}
 
+	return nil
+}
+
+func (r *ToolRepository) DeleteIfCurrent(ctx context.Context, expected Tool, ruleRevision *int64) error {
+	query := `DELETE FROM tools WHERE id = ? AND registration_id = ? AND revision = ?`
+	args := []any{expected.ID, expected.RegistrationID, expected.revision}
+	if ruleRevision != nil {
+		query += ` AND ? = (SELECT COALESCE(MAX(id), 0) FROM shared_rules WHERE registration_id = ?)`
+		args = append(args, *ruleRevision, expected.RegistrationID)
+	}
+
+	result, err := r.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return mapToolError(err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return ErrToolChanged
+	}
 	return nil
 }
 

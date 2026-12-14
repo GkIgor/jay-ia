@@ -203,17 +203,17 @@ func (s *RegistrationService) prepareSharedRules(requesterID string, rulesPayloa
 
 	domainRules := make([]storage.SharedRule, 0, len(rulesPayload))
 	for _, rp := range rulesPayload {
-		cleanPattern := strings.TrimSpace(rp.Pattern)
-		if cleanPattern == "" {
-			return "", nil, permission.ErrInvalidArgument
-		}
-		domainRules = append(domainRules, storage.SharedRule{
+		rule := storage.SharedRule{
 			RegistrationID: cleanReq,
 			TargetScope:    storage.RuleScope(rp.TargetScope),
-			Pattern:        cleanPattern,
+			Pattern:        strings.TrimSpace(rp.Pattern),
 			MatchType:      storage.MatchType(rp.MatchType),
 			AllowedActions: storage.PermissionAction(rp.AllowedActions),
-		})
+		}
+		if err := permission.ValidateSharedRule(rule); err != nil {
+			return "", nil, err
+		}
+		domainRules = append(domainRules, rule)
 	}
 
 	return cleanReq, domainRules, nil

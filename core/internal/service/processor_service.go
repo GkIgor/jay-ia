@@ -31,6 +31,7 @@ type ProcessorService struct {
 	msgRepo   ProcessorMessageStore
 	chatRepo  ChatStore
 	toolRepo  ToolStore
+	regRepo   RegistrationStore
 	ruleRepo  SharedRuleStore
 	evaluator *permission.Evaluator
 	llmClient llm.Client
@@ -44,18 +45,20 @@ func NewProcessorService(
 	msgRepo ProcessorMessageStore,
 	chatRepo ChatStore,
 	toolRepo ToolStore,
+	regRepo RegistrationStore,
 	ruleRepo SharedRuleStore,
 	evaluator *permission.Evaluator,
 	llmClient llm.Client,
 	memory *MemoryService,
 ) (*ProcessorService, error) {
-	if msgRepo == nil || chatRepo == nil || toolRepo == nil || ruleRepo == nil || evaluator == nil || llmClient == nil {
+	if msgRepo == nil || chatRepo == nil || toolRepo == nil || regRepo == nil || ruleRepo == nil || evaluator == nil || llmClient == nil {
 		return nil, errors.New("processor_service: dependencies must not be nil")
 	}
 	return &ProcessorService{
 		msgRepo:   msgRepo,
 		chatRepo:  chatRepo,
 		toolRepo:  toolRepo,
+		regRepo:   regRepo,
 		ruleRepo:  ruleRepo,
 		evaluator: evaluator,
 		llmClient: llmClient,
@@ -116,37 +119,6 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 
 	llmHistory := toLLMMessages(history)
 
-	candidateTools, err := s.toolRepo.ListAvailable()
-	if err != nil {
-		candidateTools = []*storage.Tool{}
-	}
-
-	authorizedTools := make([]*storage.Tool, 0, len(candidateTools))
-	for _, tool := range candidateTools {
-		if tool.RegistrationID == cleanReq {
-			authorizedTools = append(authorizedTools, tool)
-			continue
-		}
-
-		rules, err := s.ruleRepo.ListByRegistration(tool.RegistrationID)
-		if err != nil || len(rules) == 0 {
-			continue
-		}
-
-		allowed, err := s.evaluator.Evaluate(rules, permission.AccessRequest{
-			RequesterID:     cleanReq,
-			ResourceOwnerID: tool.RegistrationID,
-			TargetScope:     storage.ScopeTools,
-			ResourceID:      tool.ID,
-			RequestedAction: storage.ActionRead,
-		})
-		if err == nil && allowed {
-			authorizedTools = append(authorizedTools, tool)
-		}
-	}
-
-	llmTools := toLLMTools(authorizedTools)
-
 	procCtx, cancel := context.WithTimeout(ctx, DefaultLLMTimeout)
 	defer cancel()
 
@@ -166,11 +138,10 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 				return nil, err
 			}
 			fixtureDefinitions = definitions
-			llmTools = definitions
 		}
 	}
 
-	resp, err := client.GenerateContent(procCtx, llmHistory, llmTools)
+	resp, err := client.GenerateContent(procCtx, llmHistory, fixtureDefinitions)
 	if err != nil {
 		return nil, err
 	}
@@ -235,17 +206,6 @@ func toLLMMessages(records []*storage.Message) []llm.Message {
 			Parts: []llm.Part{
 				{Text: rec.Content},
 			},
-		})
-	}
-	return result
-}
-
-func toLLMTools(records []*storage.Tool) []tools.Definition {
-	result := make([]tools.Definition, 0, len(records))
-	for _, t := range records {
-		result = append(result, tools.Definition{
-			Name:        t.Name,
-			Description: t.Description,
 		})
 	}
 	return result
