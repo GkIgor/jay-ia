@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/GkIgor/jay-ia/core/internal/latency"
 	"github.com/GkIgor/jay-ia/core/internal/permission"
 	"github.com/GkIgor/jay-ia/core/internal/storage"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
@@ -88,7 +89,10 @@ func (s *MessageService) CreateMessage(ctx context.Context, requesterID string, 
 		msg.MetadataJSON = "{}"
 	}
 
-	if err := s.msgRepo.Create(msg); err != nil {
+	finishSave := latency.Measure(ctx, latency.Save)
+	err := s.msgRepo.Create(msg)
+	finishSave()
+	if err != nil {
 		return nil, err
 	}
 

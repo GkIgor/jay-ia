@@ -71,12 +71,17 @@ func (r *Router) DispatchEnvelope(ctx context.Context, rawRequest []byte) *ipc.R
 	mws := append([]Middleware(nil), r.middlewares...)
 	r.mu.RUnlock()
 
+	private := req.Type == ipc.MsgReportChatLatency || len(req.ChatLatency) != 0
 	if !exists || h == nil {
-		log.Printf("[RPC] type=%d reqID=%s => NOT_IMPLEMENTED", req.Type, req.RequestID)
+		if !private {
+			log.Printf("[RPC] type=%d reqID=%s => NOT_IMPLEMENTED", req.Type, req.RequestID)
+		}
 		return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrNotImplemented, "server does not support this command", fmt.Sprintf("type=%d", req.Type))
 	}
 
-	log.Printf("[RPC] type=%d reqID=%s client=%s => dispatch", req.Type, req.RequestID, req.ClientID)
+	if !private {
+		log.Printf("[RPC] type=%d reqID=%s client=%s => dispatch", req.Type, req.RequestID, req.ClientID)
+	}
 
 	finalHandler := h
 	for i := len(mws) - 1; i >= 0; i-- {
@@ -89,7 +94,11 @@ func (r *Router) DispatchEnvelope(ctx context.Context, rawRequest []byte) *ipc.R
 	func() {
 		defer func() {
 			if p := recover(); p != nil {
-				log.Printf("[RPC Router] PANIC while processing command type=%d, reqID=%s: %v\n%s", req.Type, req.RequestID, p, debug.Stack())
+				if private {
+					log.Printf("[RPC Router] PANIC while processing command type=%d", req.Type)
+				} else {
+					log.Printf("[RPC Router] PANIC while processing command type=%d, reqID=%s: %v\n%s", req.Type, req.RequestID, p, debug.Stack())
+				}
 				resp = ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInternalDatabase, "internal error while processing command", fmt.Sprintf("%v", p))
 				err = nil
 			}
@@ -98,13 +107,17 @@ func (r *Router) DispatchEnvelope(ctx context.Context, rawRequest []byte) *ipc.R
 	}()
 
 	if resp != nil {
-		log.Printf("[RPC] type=%d reqID=%s => status=%d", req.Type, req.RequestID, resp.Status)
+		if !private {
+			log.Printf("[RPC] type=%d reqID=%s => status=%d", req.Type, req.RequestID, resp.Status)
+		}
 		return resp
 	}
 
 	if err != nil {
 		errCode, msg := mapDomainErrorToIPC(err)
-		log.Printf("[RPC] type=%d reqID=%s => ERROR status=%d msg=%s", req.Type, req.RequestID, errCode, msg)
+		if !private {
+			log.Printf("[RPC] type=%d reqID=%s => ERROR status=%d msg=%s", req.Type, req.RequestID, errCode, msg)
+		}
 		return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, errCode, msg, err.Error())
 	}
 

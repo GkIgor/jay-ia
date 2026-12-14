@@ -35,7 +35,8 @@ const (
 	MsgDeleteMessage MessageType = 302
 	MsgGetMessages   MessageType = 303
 
-	MsgProcessChat MessageType = 350
+	MsgProcessChat       MessageType = 350
+	MsgReportChatLatency MessageType = 351
 
 	MsgRegisterTool   MessageType = 400
 	MsgUnregisterTool MessageType = 401
@@ -126,6 +127,7 @@ type RequestEnvelope struct {
 	ClientID        string          `json:"client_id"`
 	Type            MessageType     `json:"type"`
 	Payload         json.RawMessage `json:"payload"`
+	ChatLatency     json.RawMessage `json:"chat_latency,omitempty"`
 }
 
 type ResponseEnvelope struct {

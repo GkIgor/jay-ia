@@ -76,3 +76,7 @@ type ErrorInfo struct {
 - [ ] Serialize nil payloads as `{}`.
 - [ ] Implement `MarshalPayload`, `UnmarshalPayload`, `NewRequestEnvelope`, `NewResponseEnvelope`, and `NewErrorResponseEnvelope`.
 - [ ] Pass all JSON serialization unit tests.
+
+## Chat latency extension
+
+Request 351 and optional telemetry metadata on requests 300 and 350 are described in the [chat latency journal](chat-latency-journal.md). Existing clients can omit the metadata.

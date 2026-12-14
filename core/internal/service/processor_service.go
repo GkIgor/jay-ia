@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GkIgor/jay-ia/core/internal/latency"
 	"github.com/GkIgor/jay-ia/core/internal/llm"
 	"github.com/GkIgor/jay-ia/core/internal/permission"
 	"github.com/GkIgor/jay-ia/core/internal/storage"
@@ -157,6 +158,9 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		return nil, err
 	}
 
+	finishGeneration := latency.Measure(ctx, latency.Generation)
+	defer finishGeneration()
+
 	client := s.llmClient
 	var fixtureDefinitions []tools.Definition
 	if definitions := s.chatGPTToolDefinitions(cleanReq, chat); len(definitions) != 0 {
@@ -192,6 +196,7 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		}
 	}
 
+	finishGeneration()
 	if resp == nil || strings.TrimSpace(resp.Text) == "" {
 		return nil, errors.New("processor_service: LLM returned no text content")
 	}
@@ -209,7 +214,10 @@ func (s *ProcessorService) ProcessChat(ctx context.Context, requesterID string, 
 		MetadataJSON: "{}",
 	}
 
-	if err := s.msgRepo.Create(agentMsg); err != nil {
+	finishPersist := latency.Measure(ctx, latency.ReplyPersistence)
+	err = s.msgRepo.Create(agentMsg)
+	finishPersist()
+	if err != nil {
 		return nil, err
 	}
 

@@ -53,6 +53,7 @@ type RegisterClientRequest struct {
 
 type RegisterClientResponse struct {
 	Registration RegistrationDTO `json:"registration"`
+	ChatLatency  bool            `json:"chat_latency,omitempty"`
 }
 
 type UnregisterClientRequest struct {

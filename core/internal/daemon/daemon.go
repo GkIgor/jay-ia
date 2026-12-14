@@ -17,6 +17,7 @@ import (
 
 	"github.com/GkIgor/jay-ia/core/internal/api"
 	"github.com/GkIgor/jay-ia/core/internal/ipc"
+	"github.com/GkIgor/jay-ia/core/internal/latency"
 	"github.com/GkIgor/jay-ia/core/internal/llm"
 	"github.com/GkIgor/jay-ia/core/internal/permission"
 	"github.com/GkIgor/jay-ia/core/internal/service"
@@ -46,6 +47,7 @@ type Services struct {
 
 type Daemon struct {
 	engine    *storage.StorageEngine
+	latency   *latency.Journal
 	router    *api.Router
 	server    *ipc.Server
 	ctx       context.Context
@@ -107,8 +109,12 @@ func newDaemon(dbPath string, newLLMClient func() (llm.Client, error)) (_ *Daemo
 		return nil, fmt.Errorf("daemon: failed to register RPC routes: %w", err)
 	}
 
+	journal := latency.NewJournal(dbPath)
+	api.RegisterChatLatency(router, journal)
+
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Daemon{
+		latency:   journal,
 		engine:    engine,
 		router:    router,
 		server:    server,
@@ -144,6 +150,7 @@ func (d *Daemon) Shutdown(ctx context.Context) error {
 		go func() {
 			log.Println("Stopping the Jay Core daemon.")
 			serverErr := d.server.Close()
+			d.latency.Close()
 			d.stopErr = errors.Join(serverErr, d.engine.Close())
 			close(d.stopped)
 		}()

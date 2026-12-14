@@ -37,6 +37,7 @@ Responsibilities, limitations, and relationships between components.
 Protocol, API, and storage contracts. Use [IPC v1](specifications/sqlite-protocol-v1-task-09.md) for the implemented Core wire format.
 
 - [`specifications/action-protocol.md`](specifications/action-protocol.md)
+- [Chat latency journal](specifications/chat-latency-journal.md)
 - [`specifications/frontend-api.md`](specifications/frontend-api.md)
 - [`specifications/handler-conventions.md`](specifications/handler-conventions.md)
 - [`specifications/ipc.md`](specifications/ipc.md)

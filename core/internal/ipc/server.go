@@ -10,6 +10,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/GkIgor/jay-ia/core/internal/latency"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
@@ -125,7 +126,7 @@ func (s *Server) handleConnection(ctx context.Context, client *ipcClient) {
 	}()
 
 	workers.Go(func() { client.writeReplies(ctx) })
-	workers.Go(func() { s.processRequests(ctx, client, pending) })
+	workers.Go(func() { s.processRequests(latency.WithConnection(ctx), client, pending) })
 
 	decoder := json.NewDecoder(client.conn)
 	for {
