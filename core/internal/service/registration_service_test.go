@@ -162,3 +162,44 @@ func TestRegistrationService_UpdateSharedRules(t *testing.T) {
 		t.Fatalf("acesso após limpar regras: %v", err)
 	}
 }
+
+func TestRegistrationService_InvalidRuleBatchPreservesRevision(t *testing.T) {
+	svc, _, _ := setupTestService(t)
+	if _, err := svc.RegisterClient(t.Context(), "owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	original := ipc.SharedRulePayload{Pattern: "entry"}
+	_, revision, err := svc.UpdateSharedRulesIfRevision("owner", []ipc.SharedRulePayload{original}, "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := svc.ListSharedRules("owner")
+	if err != nil || len(before.Rules) != 1 ||
+		before.Rules[0].MatchType != int(storage.MatchExact) || before.Rules[0].AllowedActions != int(storage.ActionRead) {
+		t.Fatalf("valid defaults lost: %+v, %v", before, err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		rule ipc.SharedRulePayload
+	}{
+		{"scope", ipc.SharedRulePayload{TargetScope: 9, Pattern: "entry"}},
+		{"match type", ipc.SharedRulePayload{MatchType: 9, Pattern: "entry"}},
+		{"action mask", ipc.SharedRulePayload{AllowedActions: 16, Pattern: "entry"}},
+		{"empty pattern", ipc.SharedRulePayload{Pattern: " "}},
+		{"wildcard syntax", ipc.SharedRulePayload{MatchType: int(storage.MatchWildcard), Pattern: "["}},
+		{"wildcard suffix syntax", ipc.SharedRulePayload{MatchType: int(storage.MatchWildcard), Pattern: "entry*["}},
+		{"regex syntax", ipc.SharedRulePayload{MatchType: int(storage.MatchRegex), Pattern: "["}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			batch := []ipc.SharedRulePayload{{Pattern: "replacement"}, tc.rule}
+			if _, _, err := svc.UpdateSharedRulesIfRevision("owner", batch, revision); err == nil {
+				t.Fatal("invalid batch accepted")
+			}
+			after, err := svc.ListSharedRules("owner")
+			if err != nil || after.Revision != revision || len(after.Rules) != 1 || after.Rules[0] != before.Rules[0] {
+				t.Fatalf("failed batch changed stored rules: %+v, %v", after, err)
+			}
+		})
+	}
+}

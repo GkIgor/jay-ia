@@ -287,3 +287,57 @@ func TestToolRepo_CascadeOnRegistrationDelete(t *testing.T) {
 		t.Fatalf("esperava 0 ferramentas filhas após CASCADE delete no registration pai, obteve %d", count)
 	}
 }
+
+func TestToolRepo_DeleteIfCurrentRequiresEntryAndGrantRevision(t *testing.T) {
+	db := newTestMigratedDB(t).DB()
+	registrations, _ := NewRegistrationRepository(db)
+	tools, _ := NewToolRepository(db)
+	rules, _ := NewSharedRuleRepository(db)
+	if err := registrations.Create(Registration{ID: "owner", Status: RegistrationActive}); err != nil {
+		t.Fatal(err)
+	}
+	entry := Tool{ID: "example", Name: "example.lookup", RegistrationID: "owner"}
+	if err := tools.Register(entry); err != nil {
+		t.Fatal(err)
+	}
+	current, err := tools.FindByID(entry.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := SharedRule{TargetScope: ScopeTools, Pattern: entry.ID, MatchType: MatchExact, AllowedActions: ActionAdmin}
+	if _, err := rules.ReplaceRules("owner", []SharedRule{grant}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := rules.ListByRegistration("owner")
+	if err != nil || len(saved) != 1 {
+		t.Fatalf("loading grant: %+v, %v", saved, err)
+	}
+	wrong := *current
+	wrong.revision = "different"
+	staleGrant := saved[0].ID + 1
+	for _, tc := range []struct {
+		name     string
+		expected Tool
+		grant    *int64
+	}{
+		{"entry changed", wrong, nil},
+		{"grant changed", *current, &staleGrant},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tools.DeleteIfCurrent(t.Context(), tc.expected, tc.grant); !errors.Is(err, ErrToolChanged) {
+				t.Fatalf("expected conflict, got %v", err)
+			}
+			preserved, err := tools.FindByID(entry.ID)
+			if err != nil || *preserved != *current {
+				t.Fatalf("conflict changed entry: %+v, %v", preserved, err)
+			}
+		})
+	}
+
+	if err := tools.DeleteIfCurrent(t.Context(), *current, &saved[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tools.FindByID(entry.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("entry after matching delete: %v", err)
+	}
+}

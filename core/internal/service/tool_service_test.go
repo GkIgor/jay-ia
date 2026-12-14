@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 
 	_ "modernc.org/sqlite"
@@ -44,6 +45,7 @@ func setupTestToolService(t *testing.T) (*ToolService, *RegistrationService) {
 		description TEXT NOT NULL DEFAULT '',
 		version TEXT NOT NULL DEFAULT '1.0.0',
 		schema_json TEXT NOT NULL DEFAULT '{}',
+		revision TEXT NOT NULL DEFAULT '',
 		status INTEGER NOT NULL DEFAULT 1,
 		created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
 		updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -158,5 +160,31 @@ func TestToolService_ListTools(t *testing.T) {
 
 	if len(list) != 2 {
 		t.Fatalf("esperava 2 ferramentas, obteve %d", len(list))
+	}
+}
+
+func TestToolService_UnregisterToolWithSharedAdminGrant(t *testing.T) {
+	svc, registrations := setupTestToolService(t)
+	ctx := t.Context()
+	for _, id := range []string{"owner", "delegate"} {
+		if _, err := registrations.RegisterClient(ctx, id, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.RegisterTool(ctx, "owner", ipc.RegisterToolRequest{ID: "entry", Name: "Example"}); err != nil {
+		t.Fatal(err)
+	}
+	rule := ipc.SharedRulePayload{
+		TargetScope: int(storage.ScopeTools), Pattern: "entry",
+		MatchType: int(storage.MatchExact), AllowedActions: int(storage.ActionAdmin),
+	}
+	if _, err := registrations.UpdateSharedRules(ctx, "owner", []ipc.SharedRulePayload{rule}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.UnregisterTool(ctx, "delegate", "entry"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.GetTool(ctx, "owner", "entry"); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("entry after authorized removal: %v", err)
 	}
 }

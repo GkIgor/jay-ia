@@ -14,7 +14,8 @@ Tasks 11 through 14 introduced the services for registrations, chats, message CR
 
 Task 15 connects IPC to `llm.Client` through `ProcessorService`:
 
-- `MsgProcessChat (350)` starts inference for a chat. The service loads up to the 100 most recent non-deleted messages in chronological order, checks which available tools the requester can access, calls the LLM, and persists the generated reply atomically in sequence as `AuthorAgent` and `RoleAssistant`. The latest user message is included through the history query. `MsgGetMessages (303)` keeps its forward cursor pagination.
+- `MsgProcessChat (350)` starts inference for a chat. The service loads up to the 100 most recent non-deleted messages in chronological order, selects eligible native tools for supported execution workflows, calls the LLM, and persists the generated reply atomically in sequence as `AuthorAgent` and `RoleAssistant`. The latest user message is included through the history query. `MsgGetMessages (303)` keeps its forward cursor pagination.
+- The IPC tool registry remains a metadata catalog. Chat inference receives definitions only from the registered native fixture and feedback paths when eligible, never from catalog entries alone. An inactive or suspended registration is ineligible at selection and before a new native dispatch.
 - The default workflow returns `5001` (`ErrNotImplemented`) with a structured error when an LLM response contains a tool call. The [isolated ChatGPT acceptance fixtures](../development/chatgpt-provider.md#isolated-native-tool-acceptance) are opt-in exceptions for one marker read or a bounded sequence of dependent project reads. General tool consent and execution still require a pull-compatible contract and tool isolation as defined by ADRs 0006 and 0007.
 - The proposed integration for `trigger_agent = true` in `MsgCreateMessage (300)` has the message service call `ProcessorService.ProcessChat` and populate `ProcessedMessage` in `CreateMessageResponse`.
 
@@ -41,7 +42,7 @@ Task 15 connects IPC to `llm.Client` through `ProcessorService`:
    - Checks authorization before taking the lock
    - Serializes inference per chat with mutexes stored in chatLocks
    - Loads history and converts it with toLLMMessages
-   - Reads authorized tools and converts them with toLLMTools
+   - Selects eligible executable native definitions
    - Applies the 30-second provider timeout and honors context cancellation
    - Calls llmClient.GenerateContent
    - Persists the generated message as AuthorAgent and RoleAssistant
@@ -54,7 +55,7 @@ Task 15 connects IPC to `llm.Client` through `ProcessorService`:
 - [ ] Separate routing, handling, and processing. Only the service uses `llm.Client`.
 - [ ] Support `MsgProcessChat (350)`.
 - [ ] Use a mutex per `chatID` stored in `sync.Map`. Check authorization before acquiring it.
-- [ ] Isolate the `toLLMMessages` and `toLLMTools` mappers.
+- [ ] Isolate the `toLLMMessages` mapper.
 - [ ] Filter authorized tools by `requesterID`.
 - [ ] Persist generated messages with `AuthorAgent` and `RoleAssistant`.
 - [ ] Run unit tests with `llm.MockClient` without third-party API keys or network access.

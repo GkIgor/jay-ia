@@ -15,7 +15,7 @@ type ToolStore interface {
 	FindByID(id string) (*storage.Tool, error)
 	ListByRegistration(registrationID string) ([]*storage.Tool, error)
 	ListAvailable() ([]*storage.Tool, error)
-	Delete(id string) error
+	DeleteIfCurrent(ctx context.Context, expected storage.Tool, ruleRevision *int64) error
 }
 
 type ToolService struct {
@@ -86,6 +86,7 @@ func (s *ToolService) UnregisterTool(ctx context.Context, requesterID string, to
 		return storage.ErrNotFound
 	}
 
+	var ruleRevision *int64
 	if cleanReq != tool.RegistrationID {
 		rules, err := s.ruleRepo.ListByRegistration(tool.RegistrationID)
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -101,9 +102,16 @@ func (s *ToolService) UnregisterTool(ctx context.Context, requesterID string, to
 		if err != nil || !allowed {
 			return storage.ErrForbidden
 		}
+		var latest int64
+		for _, rule := range rules {
+			if rule != nil {
+				latest = max(latest, rule.ID)
+			}
+		}
+		ruleRevision = &latest
 	}
 
-	return s.toolRepo.Delete(cleanID)
+	return s.toolRepo.DeleteIfCurrent(ctx, *tool, ruleRevision)
 }
 
 func (s *ToolService) GetTool(ctx context.Context, requesterID string, toolID string) (*storage.Tool, error) {

@@ -8,14 +8,13 @@ import (
 )
 
 type toolFeedback struct {
-	owner         string
-	registrations RegistrationStore
-	bus           *tools.ToolBus
+	owner string
+	bus   *tools.ToolBus
 }
 
 // EnableToolFeedback is called during daemon assembly, before serving IPC.
-func (s *ProcessorService) EnableToolFeedback(owner string, registrations RegistrationStore, bus *tools.ToolBus) {
-	s.feedback = &toolFeedback{owner: owner, registrations: registrations, bus: bus}
+func (s *ProcessorService) EnableToolFeedback(owner string, bus *tools.ToolBus) {
+	s.feedback = &toolFeedback{owner: owner, bus: bus}
 }
 
 func (s *ProcessorService) chatGPTToolDefinitions(requester string, chat *storage.Chat) []tools.Definition {
@@ -32,12 +31,7 @@ func (s *ProcessorService) chatGPTToolDefinitions(requester string, chat *storag
 
 func (s *ProcessorService) feedbackDefinition(requester string, chat *storage.Chat) (tools.Definition, bool) {
 	if s.feedback == nil || requester != s.feedback.owner || requester != chat.OwnerRegistrationID ||
-		chat.Status == storage.ChatDeleted {
-		return tools.Definition{}, false
-	}
-
-	registration, err := s.feedback.registrations.FindByID(requester)
-	if err != nil || registration.Status != storage.RegistrationActive {
+		chat.Status == storage.ChatDeleted || !s.activeToolRegistration(requester) {
 		return tools.Definition{}, false
 	}
 
@@ -46,6 +40,11 @@ func (s *ProcessorService) feedbackDefinition(requester string, chat *storage.Ch
 		return tools.Definition{}, false
 	}
 	return tool.Describe(), true
+}
+
+func (s *ProcessorService) activeToolRegistration(requester string) bool {
+	registration, err := s.regRepo.FindByID(requester)
+	return err == nil && registration.Status == storage.RegistrationActive
 }
 
 func (s *ProcessorService) recordSuggestion(ctx context.Context, requester string, chat *storage.Chat, args map[string]any) string {

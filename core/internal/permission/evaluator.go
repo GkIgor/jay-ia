@@ -57,7 +57,8 @@ func (e *Evaluator) SharesMessages(rules []*storage.SharedRule, chatID string) b
 }
 
 func (e *Evaluator) applies(rule *storage.SharedRule, scope storage.RuleScope, resourceID string) bool {
-	return rule != nil && (rule.TargetScope == storage.ScopeAll || rule.TargetScope == scope) &&
+	return rule != nil && rule.AllowedActions&^storage.ActionAll == 0 &&
+		(rule.TargetScope == storage.ScopeAll || rule.TargetScope == scope) &&
 		e.matchPattern(rule.MatchType, rule.Pattern, resourceID)
 }
 

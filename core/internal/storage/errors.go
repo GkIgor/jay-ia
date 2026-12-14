@@ -27,4 +27,6 @@ var (
 	ErrOwnershipConflict   = errors.New("storage: resource belongs to another registration")
 )
 
+var ErrToolChanged = errors.New("tool or its sharing rules changed")
+
 var ErrSharedRulesConflict = errors.New("sharing rules were updated by another client")

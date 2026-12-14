@@ -81,7 +81,9 @@ func (h *ToolHandler) handleGetTool(ctx context.Context, req *ipc.RequestEnvelop
 
 func (h *ToolHandler) handleListTools(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {
 	var payload ipc.ListToolsRequest
-	_ = ipc.UnmarshalPayload(req.Payload, &payload)
+	if err := ipc.UnmarshalPayload(req.Payload, &payload); err != nil {
+		return ipc.NewErrorResponseEnvelope(req.RequestID, req.Type, ipc.ErrInvalidFormat, "invalid tool list filter", ""), nil
+	}
 
 	tools, err := h.svc.ListTools(ctx, req.ClientID, payload.RegistrationID)
 	if err != nil {

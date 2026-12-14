@@ -75,4 +75,32 @@ func TestReadOnlyFixtureDenialsNeverReachToolBus(t *testing.T) {
 			}
 		})
 	}
+
+	for _, status := range []storage.RegistrationStatus{storage.RegistrationInactive, storage.RegistrationSuspended} {
+		if _, err := registrations.UpdateRegistration(ctx, "owner", "owner", status, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := processor.fixtureDefinitions("owner", chat); len(got) != 0 {
+			t.Fatalf("registration status %d received a fixture definition", status)
+		}
+		if _, err := processor.completeFixture(ctx, client, "owner", chat, nil, definitions, &llm.Response{FunctionCalls: []llm.FunctionCall{valid}}); !errors.Is(err, ErrToolExecutionUnavailable) {
+			t.Fatalf("registration status %d dispatch result: %v", status, err)
+		}
+	}
+	if counted.calls != 0 {
+		t.Fatal("inactive registrations reached the native tool")
+	}
+
+	if _, err := registrations.UpdateRegistration(ctx, "owner", "owner", storage.RegistrationActive, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := processor.fixtureDefinitions("owner", chat); len(got) != 1 || got[0].Name != tools.ReadOnlyFixtureName {
+		t.Fatalf("active registration received definitions: %+v", got)
+	}
+	if _, err := processor.completeFixture(ctx, client, "owner", chat, nil, definitions, &llm.Response{FunctionCalls: []llm.FunctionCall{valid}}); err != nil {
+		t.Fatal(err)
+	}
+	if counted.calls != 1 {
+		t.Fatalf("expected one call for the active owner, got %d", counted.calls)
+	}
 }

@@ -287,7 +287,7 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 	}
 
 	memorySvc := service.NewMemoryService(repos.MemoryRepo)
-	procSvc, err := service.NewProcessorService(repos.MsgRepo, repos.ChatRepo, repos.ToolRepo, repos.RuleRepo, evaluator, llmClient, memorySvc)
+	procSvc, err := service.NewProcessorService(repos.MsgRepo, repos.ChatRepo, repos.ToolRepo, repos.RegRepo, repos.RuleRepo, evaluator, llmClient, memorySvc)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +330,7 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 			native.RegisterTool(tools.NewSuggestTool(owner))
 			bus := tools.NewToolBus()
 			bus.RegisterProvider(native)
-			procSvc.EnableToolFeedback(owner, repos.RegRepo, bus)
+			procSvc.EnableToolFeedback(owner, bus)
 		}
 	}
 
