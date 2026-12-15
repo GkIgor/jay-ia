@@ -53,6 +53,8 @@ const (
 	MsgSetMemoryIndex     MessageType = 554
 	MsgApproveMemory      MessageType = 555
 	MsgSetMemoryInference MessageType = 556
+	MsgSearchChatMemory   MessageType = 557
+	MsgReadChatMemory     MessageType = 558
 )
 
 type ErrorCode uint16

@@ -5,37 +5,30 @@ import (
 
 	"github.com/GkIgor/jay-ia/core/internal/service"
 	"github.com/GkIgor/jay-ia/core/internal/storage"
+	"github.com/GkIgor/jay-ia/core/internal/tools"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
 type MemoryHandler struct {
-	service *service.MemoryService
+	service       *service.MemoryService
+	registrations *service.RegistrationService
+	localTools    *tools.ToolBus
 }
 
-func NewMemoryHandler(svc *service.MemoryService) *MemoryHandler {
-	return &MemoryHandler{service: svc}
+func NewMemoryHandler(svc *service.MemoryService, registrations *service.RegistrationService, localTools *tools.ToolBus) *MemoryHandler {
+	return &MemoryHandler{service: svc, registrations: registrations, localTools: localTools}
 }
 
 func (h *MemoryHandler) RegisterRoutes(router *Router) {
-	router.Register(ipc.MsgSaveMemory, h.save)
+	registerLocalTool[ipc.SaveMemoryRequest](router, h.registrations, h.localTools, ipc.MsgSaveMemory, service.MemorySaveTool)
+	registerLocalTool[ipc.SearchChatMemoryRequest](router, h.registrations, h.localTools, ipc.MsgSearchChatMemory, service.MemorySearchTool)
+	registerLocalTool[ipc.ReadChatMemoryRequest](router, h.registrations, h.localTools, ipc.MsgReadChatMemory, service.MemoryReadTool)
 	router.Register(ipc.MsgSearchMemory, h.search)
 	router.Register(ipc.MsgOpenMemory, h.open)
 	router.Register(ipc.MsgForgetMemory, h.forget)
 	router.Register(ipc.MsgSetMemoryIndex, h.setIndex)
 	router.Register(ipc.MsgApproveMemory, h.approve)
 	router.Register(ipc.MsgSetMemoryInference, h.setInference)
-}
-
-func (h *MemoryHandler) save(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {
-	var payload ipc.SaveMemoryRequest
-	if err := ipc.UnmarshalPayload(req.Payload, &payload); err != nil {
-		return nil, err
-	}
-	episode, err := h.service.Save(ctx, req.ClientID, payload)
-	if err != nil {
-		return nil, err
-	}
-	return ipc.NewResponseEnvelope(req.RequestID, req.Type, episode)
 }
 
 func (h *MemoryHandler) search(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {

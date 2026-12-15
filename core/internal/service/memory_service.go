@@ -48,8 +48,13 @@ func (s *MemoryService) Save(ctx context.Context, owner string, req ipc.SaveMemo
 }
 
 func (s *MemoryService) Search(ctx context.Context, owner string, req ipc.SearchMemoryRequest) (ipc.SearchMemoryResponse, error) {
+	return s.search(ctx, owner, "", req)
+}
+
+func (s *MemoryService) search(ctx context.Context, owner, chatID string, req ipc.SearchMemoryRequest) (ipc.SearchMemoryResponse, error) {
 	owner = strings.TrimSpace(owner)
 	query := storage.MemoryQuery{
+		ChatID:   chatID,
 		Category: strings.TrimSpace(req.Category),
 		Topic:    strings.TrimSpace(req.Topic),
 		Text:     strings.TrimSpace(req.Query),

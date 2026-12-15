@@ -41,6 +41,7 @@ type Services struct {
 	ToolSvc      *service.ToolService
 	ProcessorSvc *service.ProcessorService
 	MemorySvc    *service.MemoryService
+	LocalTools   *tools.ToolBus
 	Evaluator    *permission.Evaluator
 }
 
@@ -287,6 +288,10 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 	}
 
 	memorySvc := service.NewMemoryService(repos.MemoryRepo)
+	localNative := tools.NewNativeProvider()
+	memorySvc.RegisterLocalTools(localNative)
+	localTools := tools.NewToolBus()
+	localTools.RegisterProvider(localNative)
 	procSvc, err := service.NewProcessorService(repos.MsgRepo, repos.ChatRepo, repos.ToolRepo, repos.RegRepo, repos.RuleRepo, evaluator, llmClient, memorySvc)
 	if err != nil {
 		return nil, err
@@ -341,6 +346,7 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 		ToolSvc:      toolSvc,
 		ProcessorSvc: procSvc,
 		MemorySvc:    memorySvc,
+		LocalTools:   localTools,
 		Evaluator:    evaluator,
 	}, nil
 }
@@ -375,7 +381,7 @@ func registerHandlers(router *api.Router, services *Services) error {
 		return err
 	}
 	procHandler.RegisterRoutes(router)
-	api.NewMemoryHandler(services.MemorySvc).RegisterRoutes(router)
+	api.NewMemoryHandler(services.MemorySvc, services.RegSvc, services.LocalTools).RegisterRoutes(router)
 
 	return nil
 }
