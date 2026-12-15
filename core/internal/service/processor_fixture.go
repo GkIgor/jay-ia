@@ -99,8 +99,16 @@ func (s *ProcessorService) completeFixture(ctx context.Context, client llm.Clien
 			return nil, fixtureStopped("expected a single function call")
 		}
 		call := response.FunctionCalls[0]
-		advertised := slices.ContainsFunc(definitions, func(definition tools.Definition) bool { return definition.Name == call.Name })
-		if !advertised || !llm.ValidFixtureCallID(call.ID) {
+		suggestion := call.Name == tools.SuggestionName
+		switch {
+		case suggestion && suggested:
+			return nil, fixtureStopped("suggestion limit reached")
+		case !suggestion && reads == limit:
+			return nil, fixtureStopped("tool call limit reached")
+		case continued == limit:
+			return nil, fixtureStopped("overall request limit reached")
+		}
+		if !hasToolDefinition(definitions, call.Name) || !llm.ValidFixtureCallID(call.ID) {
 			return nil, fixtureStopped("function, call ID, or arguments were rejected")
 		}
 
@@ -113,24 +121,10 @@ func (s *ProcessorService) completeFixture(ctx context.Context, client llm.Clien
 		}
 
 		var output string
-		if call.Name == tools.SuggestionName {
-			if suggested {
-				return nil, fixtureStopped("suggestion limit reached")
-			}
-			if continued == limit {
-				return nil, fixtureStopped("overall request limit reached")
-			}
-
+		if suggestion {
 			suggested = true
 			output = s.recordSuggestion(ctx, requester, currentChat, call.Args)
 		} else {
-			if reads == limit {
-				return nil, fixtureStopped("tool call limit reached")
-			}
-			if continued == limit {
-				return nil, fixtureStopped("overall request limit reached")
-			}
-
 			argument, valid := tools.FixtureArgument(call.Name, call.Args)
 			if !valid {
 				return nil, fixtureStopped("function, call ID, or arguments were rejected")
@@ -190,6 +184,11 @@ func (s *ProcessorService) completeFixture(ctx context.Context, client llm.Clien
 				ID: call.ID, Name: call.Name, Response: output,
 			}}}},
 		)
+		if continued+1 == limit {
+			definitions = nil
+		} else {
+			definitions = s.continuationToolDefinitions(requester, chat.ID, definitions, suggested)
+		}
 		response, err = client.GenerateContent(ctx, history, definitions)
 		if err != nil {
 			return nil, err
@@ -197,4 +196,20 @@ func (s *ProcessorService) completeFixture(ctx context.Context, client llm.Clien
 	}
 
 	return response, ctx.Err()
+}
+
+func (s *ProcessorService) continuationToolDefinitions(requester, chatID string, previous []tools.Definition, suggested bool) []tools.Definition {
+	chat, err := s.chatRepo.FindByID(chatID)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(s.chatGPTToolDefinitions(requester, chat), func(definition tools.Definition) bool {
+		return (suggested && definition.Name == tools.SuggestionName) || !hasToolDefinition(previous, definition.Name)
+	})
+}
+
+func hasToolDefinition(definitions []tools.Definition, name string) bool {
+	return slices.ContainsFunc(definitions, func(definition tools.Definition) bool {
+		return definition.Name == name
+	})
 }

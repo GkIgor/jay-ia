@@ -69,6 +69,8 @@ Inspect the JSON files under `${XDG_DATA_HOME:-$HOME/.local/share}/jay/tool-feed
 
 An explicit suggestion receives `recorded`, `duplicate`, or `unavailable` through its existing function call ID. A full, busy, or unusable inbox yields `unavailable` and the current chat continues. A turn without a suggestion opens no inbox and needs no extra inference request. One suggestion is allowed per `ProcessChat`. It consumes a continuation slot without using a native read slot. The existing project request ceiling, 30-second deadline, size limits, cancellation and repeat detection still apply. A suggestion-only run has at most two model requests. The marker-only fixture retains its existing one-read path.
 
+Each continuation rechecks the eligibility of tools offered in the previous request. Once a suggestion returns a status, it is removed from the next request. When the dispatch budget is exhausted, the model receives the correlated history and tool outputs with no callable tools.
+
 Run the local tests with `go test ./core/internal/daemon ./core/internal/tools -run 'Feedback|SuggestionInbox'`. For a single synthetic live run with Jay's existing session, build the daemon and use the guarded runner:
 
 ```sh

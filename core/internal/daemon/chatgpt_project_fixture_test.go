@@ -61,13 +61,14 @@ func TestChatGPTProjectFixtureIPC(t *testing.T) {
 			projectID := make(chan string, 1)
 			pendingText := make(chan string, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body := parseProjectRequest(t, r)
+				step := requests.Add(1)
+				body := parseProjectRequest(t, r, tc.limit != "1" || step == 1)
 				if body == nil {
 					w.WriteHeader(400)
 					return
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
-				switch requests.Add(1) {
+				switch step {
 				case 1:
 					if len(body.Input) != 1 || body.Input[0].Role != "user" {
 						t.Error("first request included prior tool state")
@@ -160,7 +161,7 @@ func TestChatGPTProjectFixtureCancellationAndRunIsolation(t *testing.T) {
 	waiting := make(chan struct{})
 	canceled := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := parseProjectRequest(t, r)
+		body := parseProjectRequest(t, r, true)
 		if body == nil {
 			w.WriteHeader(400)
 			return
@@ -216,17 +217,26 @@ func TestChatGPTProjectFixtureCancellationAndRunIsolation(t *testing.T) {
 	}
 }
 
-func parseProjectRequest(t *testing.T, r *http.Request) *projectResponseRequest {
+func parseProjectRequest(t *testing.T, r *http.Request, expectTools bool) *projectResponseRequest {
 	t.Helper()
 	var body projectResponseRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || r.Method != http.MethodPost ||
 		r.URL.Path != "/v1/responses" || r.Header.Get("Authorization") != "Bearer project-fixture-session" ||
-		body.Model != llm.DefaultChatGPTModel || body.Store == nil || *body.Store || !body.Stream ||
-		body.Parallel == nil || *body.Parallel || body.Choice != "auto" || body.PreviousID != "" ||
+		body.Model != llm.DefaultChatGPTModel || body.Store == nil || *body.Store || !body.Stream || body.PreviousID != "" {
+		t.Error("invalid project fixture HTTP request")
+		return nil
+	}
+	if !expectTools {
+		if len(body.Tools) != 0 || body.Choice != "none" || body.Parallel != nil {
+			t.Error("project fixture was offered after its last dispatch")
+		}
+		return &body
+	}
+	if body.Parallel == nil || *body.Parallel || body.Choice != "auto" ||
 		len(body.Tools) != 1 || body.Tools[0].Type != "namespace" ||
 		body.Tools[0].Name != tools.ReadOnlyFixtureNamespace || len(body.Tools[0].Tools) != 2 ||
 		body.Tools[0].Tools[0].Name != tools.FixtureLookupFunction || body.Tools[0].Tools[1].Name != tools.FixturePendingFunction {
-		t.Error("invalid project fixture HTTP request")
+		t.Error("project request did not offer only the fixture tools")
 		return nil
 	}
 	return &body
