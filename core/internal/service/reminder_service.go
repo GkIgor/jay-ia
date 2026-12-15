@@ -9,17 +9,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/GkIgor/jay-ia/core/internal/storage"
-	"github.com/GkIgor/jay-ia/core/internal/tools"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-const (
-	ReminderCreateTool = "reminder.create"
-	ReminderListTool   = "reminder.list"
-	ReminderCancelTool = "reminder.cancel"
-
-	maxReminderLabel = 240
-)
+const maxReminderLabel = 240
 
 type ReminderService struct {
 	repo *storage.ReminderRepository
@@ -30,19 +23,7 @@ func NewReminderService(repo *storage.ReminderRepository, now func() time.Time) 
 	return &ReminderService{repo: repo, now: now}
 }
 
-func (s *ReminderService) RegisterLocalTools(provider *tools.NativeProvider) {
-	provider.RegisterTool(tools.NewLocalTool(tools.Definition{
-		Name: ReminderCreateTool, Description: "Schedule a one-time local reminder.",
-	}, s.create))
-	provider.RegisterTool(tools.NewLocalTool(tools.Definition{
-		Name: ReminderListTool, Description: "List local reminders and mark those that are due.",
-	}, s.list))
-	provider.RegisterTool(tools.NewLocalTool(tools.Definition{
-		Name: ReminderCancelTool, Description: "Cancel an owned local reminder.",
-	}, s.cancel))
-}
-
-func (s *ReminderService) create(ctx context.Context, owner string, request ipc.CreateReminderRequest) (ipc.Reminder, error) {
+func (s *ReminderService) Create(ctx context.Context, owner string, request ipc.CreateReminderRequest) (ipc.Reminder, error) {
 	label := strings.TrimSpace(request.Label)
 	if label == "" || !utf8.ValidString(label) || utf8.RuneCountInString(label) > maxReminderLabel || strings.ContainsRune(label, 0) {
 		return ipc.Reminder{}, storage.ErrInvalidArgument
@@ -68,7 +49,7 @@ func (s *ReminderService) create(ctx context.Context, owner string, request ipc.
 	return reminderDTO(reminder, s.now().Unix()), nil
 }
 
-func (s *ReminderService) list(ctx context.Context, owner string, request ipc.ListRemindersRequest) (ipc.ListRemindersResponse, error) {
+func (s *ReminderService) List(ctx context.Context, owner string, request ipc.ListRemindersRequest) (ipc.ListRemindersResponse, error) {
 	if request.Limit < 0 || (request.After != "" && !validReminderID(request.After)) {
 		return ipc.ListRemindersResponse{}, storage.ErrInvalidArgument
 	}
@@ -91,7 +72,7 @@ func (s *ReminderService) list(ctx context.Context, owner string, request ipc.Li
 	return response, nil
 }
 
-func (s *ReminderService) cancel(ctx context.Context, owner string, request ipc.CancelReminderRequest) (ipc.Reminder, error) {
+func (s *ReminderService) Cancel(ctx context.Context, owner string, request ipc.CancelReminderRequest) (ipc.Reminder, error) {
 	if !validReminderID(request.ID) {
 		return ipc.Reminder{}, storage.ErrInvalidArgument
 	}

@@ -42,7 +42,7 @@ type Services struct {
 	ToolSvc      *service.ToolService
 	ProcessorSvc *service.ProcessorService
 	MemorySvc    *service.MemoryService
-	LocalTools   *tools.ToolBus
+	ReminderSvc  *service.ReminderService
 	Evaluator    *permission.Evaluator
 }
 
@@ -299,11 +299,6 @@ func buildServices(repos *Repositories, llmClient llm.Client, now func() time.Ti
 
 	memorySvc := service.NewMemoryService(repos.MemoryRepo)
 	reminders := service.NewReminderService(repos.ReminderRepo, now)
-	localNative := tools.NewNativeProvider()
-	memorySvc.RegisterLocalTools(localNative)
-	reminders.RegisterLocalTools(localNative)
-	localTools := tools.NewToolBus()
-	localTools.RegisterProvider(localNative)
 	procSvc, err := service.NewProcessorService(repos.MsgRepo, repos.ChatRepo, repos.ToolRepo, repos.RegRepo, repos.RuleRepo, evaluator, llmClient, memorySvc)
 	if err != nil {
 		return nil, err
@@ -358,7 +353,7 @@ func buildServices(repos *Repositories, llmClient llm.Client, now func() time.Ti
 		ToolSvc:      toolSvc,
 		ProcessorSvc: procSvc,
 		MemorySvc:    memorySvc,
-		LocalTools:   localTools,
+		ReminderSvc:  reminders,
 		Evaluator:    evaluator,
 	}, nil
 }
@@ -393,8 +388,8 @@ func registerHandlers(router *api.Router, services *Services) error {
 		return err
 	}
 	procHandler.RegisterRoutes(router)
-	api.NewMemoryHandler(services.MemorySvc, services.RegSvc, services.LocalTools).RegisterRoutes(router)
-	api.RegisterReminderRoutes(router, services.RegSvc, services.LocalTools)
+	api.NewMemoryHandler(services.MemorySvc, services.RegSvc).RegisterRoutes(router)
+	api.RegisterReminderRoutes(router, services.RegSvc, services.ReminderSvc)
 
 	return nil
 }

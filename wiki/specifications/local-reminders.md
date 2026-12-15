@@ -1,6 +1,6 @@
 # Local reminders
 
-Jay Core stores one-time reminders in SQLite migration v4. A reminder consists of an opaque ID, the active registration that owns it, a label, and one scheduled instant. It is available over the local Unix socket and through `jay reminder`. The native tools use the dedicated local bus. They are separate from catalog metadata and model tools.
+Jay Core stores one-time reminders in SQLite migration v4. A reminder consists of an opaque ID, the active registration that owns it, a label, and one scheduled instant. It is available over the local Unix socket and through `jay reminder`. The fixed IPC routes call typed reminder service methods after checking the active registration.
 
 ## Operations
 

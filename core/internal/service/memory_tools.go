@@ -6,32 +6,15 @@ import (
 	"strings"
 
 	"github.com/GkIgor/jay-ia/core/internal/storage"
-	"github.com/GkIgor/jay-ia/core/internal/tools"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
 const (
-	MemorySearchTool = "memory.search"
-	MemoryReadTool   = "memory.read"
-	MemorySaveTool   = "memory.save"
-
 	maxChatMemoryPage    = 10
 	maxChatMemoryExcerpt = 512
 )
 
-func (s *MemoryService) RegisterLocalTools(provider *tools.NativeProvider) {
-	provider.RegisterTool(tools.NewLocalTool(tools.Definition{
-		Name: MemorySearchTool, Description: "Search approved memory entries for an owned chat.",
-	}, s.searchChatMemory))
-	provider.RegisterTool(tools.NewLocalTool(tools.Definition{
-		Name: MemoryReadTool, Description: "Read a bounded excerpt from approved local memory.",
-	}, s.readChatMemory))
-	provider.RegisterTool(tools.NewLocalTool(tools.Definition{
-		Name: MemorySaveTool, Description: "Save an explicit note supplied by the local user.",
-	}, s.Save))
-}
-
-func (s *MemoryService) searchChatMemory(ctx context.Context, owner string, req ipc.SearchChatMemoryRequest) (ipc.SearchChatMemoryResponse, error) {
+func (s *MemoryService) SearchChat(ctx context.Context, owner string, req ipc.SearchChatMemoryRequest) (ipc.SearchChatMemoryResponse, error) {
 	chatID := strings.TrimSpace(req.ChatID)
 	if chatID == "" || req.Limit < 0 {
 		return ipc.SearchChatMemoryResponse{}, storage.ErrInvalidArgument
@@ -78,7 +61,7 @@ func decodeChatMemoryCursor(cursor string) (*ipc.MemoryCursor, error) {
 	return &ipc.MemoryCursor{Time: recorded, ID: id}, nil
 }
 
-func (s *MemoryService) readChatMemory(ctx context.Context, owner string, req ipc.ReadChatMemoryRequest) (ipc.ReadChatMemoryResponse, error) {
+func (s *MemoryService) ReadChat(ctx context.Context, owner string, req ipc.ReadChatMemoryRequest) (ipc.ReadChatMemoryResponse, error) {
 	chatID := strings.TrimSpace(req.ChatID)
 	if chatID == "" || !validMemoryID(req.Reference) {
 		return ipc.ReadChatMemoryResponse{}, storage.ErrInvalidArgument

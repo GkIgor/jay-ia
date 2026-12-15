@@ -5,24 +5,22 @@ import (
 
 	"github.com/GkIgor/jay-ia/core/internal/service"
 	"github.com/GkIgor/jay-ia/core/internal/storage"
-	"github.com/GkIgor/jay-ia/core/internal/tools"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
 type MemoryHandler struct {
 	service       *service.MemoryService
 	registrations *service.RegistrationService
-	localTools    *tools.ToolBus
 }
 
-func NewMemoryHandler(svc *service.MemoryService, registrations *service.RegistrationService, localTools *tools.ToolBus) *MemoryHandler {
-	return &MemoryHandler{service: svc, registrations: registrations, localTools: localTools}
+func NewMemoryHandler(svc *service.MemoryService, registrations *service.RegistrationService) *MemoryHandler {
+	return &MemoryHandler{service: svc, registrations: registrations}
 }
 
 func (h *MemoryHandler) RegisterRoutes(router *Router) {
-	registerLocalTool[ipc.SaveMemoryRequest](router, h.registrations, h.localTools, ipc.MsgSaveMemory, service.MemorySaveTool)
-	registerLocalTool[ipc.SearchChatMemoryRequest](router, h.registrations, h.localTools, ipc.MsgSearchChatMemory, service.MemorySearchTool)
-	registerLocalTool[ipc.ReadChatMemoryRequest](router, h.registrations, h.localTools, ipc.MsgReadChatMemory, service.MemoryReadTool)
+	registerOwnerOperation(router, h.registrations, ipc.MsgSaveMemory, h.service.Save)
+	registerOwnerOperation(router, h.registrations, ipc.MsgSearchChatMemory, h.service.SearchChat)
+	registerOwnerOperation(router, h.registrations, ipc.MsgReadChatMemory, h.service.ReadChat)
 	router.Register(ipc.MsgSearchMemory, h.search)
 	router.Register(ipc.MsgOpenMemory, h.open)
 	router.Register(ipc.MsgForgetMemory, h.forget)

@@ -121,7 +121,7 @@ The IPC and storage tests cover restart, migration without backfill, stable pagi
 
 ### Local memory tools
 
-The owner can invoke these tools through the local CLI and Unix socket. A dedicated native bus handles the operations separately from the IPC metadata catalog and model tool sessions. The IPC boundary checks that the registration is active. SQLite enforces the owner and source scope at search and again at read. The existing local IPC trust model still applies.
+The owner can invoke these operations through the local CLI and Unix socket. The fixed IPC routes check the active registration and call typed memory service methods directly. SQLite enforces the owner and source scope at search and again at read. The existing local IPC trust model still applies.
 
 | Tool | Local request | Result |
 | --- | --- | --- |
