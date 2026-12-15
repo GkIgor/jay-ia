@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/GkIgor/jay-ia/core/internal/llm"
+	"github.com/GkIgor/jay-ia/core/internal/tools"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
@@ -52,12 +53,15 @@ func TestChatGPTSelectionIsExplicit(t *testing.T) {
 }
 
 func TestChatGPTProviderThroughDaemonIPC(t *testing.T) {
+	t.Setenv("JAY_CHATGPT_FEEDBACK_OWNER", "")
+	t.Setenv("JAY_CHATGPT_FIXTURE_OWNER", "")
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Model  string
 			Store  *bool
 			Stream bool
 			Input  []struct{ Role, Content string }
+			Tools  []json.RawMessage
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
@@ -67,7 +71,7 @@ func TestChatGPTProviderThroughDaemonIPC(t *testing.T) {
 		if r.Method != http.MethodPost || r.URL.Path != "/v1/responses" ||
 			r.Header.Get("Authorization") != "Bearer fixture-oauth-access" ||
 			body.Model != llm.DefaultChatGPTModel || body.Store == nil || *body.Store || !body.Stream ||
-			len(body.Input) != 1 || body.Input[0].Role != "user" || body.Input[0].Content != "Synthetic text turn" {
+			len(body.Tools) != 0 || len(body.Input) != 1 || body.Input[0].Role != "user" || body.Input[0].Content != "Synthetic text turn" {
 			t.Error("ChatGPT request did not match its plan-usage contract")
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -97,6 +101,9 @@ func TestChatGPTProviderThroughDaemonIPC(t *testing.T) {
 	_, socket := startIPCDaemon(t, t.TempDir(), provider)
 	client := dialIPCTestClient(t, socket, "chatgpt_provider_test")
 	chat := client.createChat("Synthetic ChatGPT flow")
+	client.call(ipc.MsgRegisterTool, ipc.RegisterToolRequest{
+		ID: tools.ReadOnlyFixtureID, Name: tools.ReadOnlyFixtureName, Description: "Catalog-only fixture",
+	}, nil)
 	client.call(ipc.MsgCreateMessage, ipc.CreateMessageRequest{ChatID: chat, Content: "Synthetic text turn"}, nil)
 	var result ipc.ProcessChatResponse
 	client.call(ipc.MsgProcessChat, ipc.ProcessChatRequest{ChatID: chat}, &result)

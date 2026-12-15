@@ -26,12 +26,13 @@ import (
 )
 
 type Repositories struct {
-	RegRepo    *storage.RegistrationRepository
-	RuleRepo   *storage.SharedRuleRepository
-	ChatRepo   *storage.ChatRepository
-	MsgRepo    *storage.MessageRepository
-	ToolRepo   *storage.ToolRepository
-	MemoryRepo *storage.MemoryRepository
+	RegRepo      *storage.RegistrationRepository
+	RuleRepo     *storage.SharedRuleRepository
+	ChatRepo     *storage.ChatRepository
+	MsgRepo      *storage.MessageRepository
+	ToolRepo     *storage.ToolRepository
+	MemoryRepo   *storage.MemoryRepository
+	ReminderRepo *storage.ReminderRepository
 }
 
 type Services struct {
@@ -41,6 +42,7 @@ type Services struct {
 	ToolSvc      *service.ToolService
 	ProcessorSvc *service.ProcessorService
 	MemorySvc    *service.MemoryService
+	ReminderSvc  *service.ReminderService
 	Evaluator    *permission.Evaluator
 }
 
@@ -66,7 +68,11 @@ func NewDaemon(dbPath string) (*Daemon, error) {
 	return newDaemon(dbPath, buildLLMClient)
 }
 
-func newDaemon(dbPath string, newLLMClient func() (llm.Client, error)) (_ *Daemon, err error) {
+func newDaemon(dbPath string, newLLMClient func() (llm.Client, error)) (*Daemon, error) {
+	return newDaemonWithClock(dbPath, newLLMClient, time.Now)
+}
+
+func newDaemonWithClock(dbPath string, newLLMClient func() (llm.Client, error), now func() time.Time) (_ *Daemon, err error) {
 	router := api.NewRouter()
 	server, err := ipc.NewRawServer(router.Dispatch)
 	if err != nil {
@@ -98,7 +104,7 @@ func newDaemon(dbPath string, newLLMClient func() (llm.Client, error)) (_ *Daemo
 		return nil, fmt.Errorf("daemon: failed to initialize LLM provider: %w", err)
 	}
 
-	services, err := buildServices(repos, llmClient)
+	services, err := buildServices(repos, llmClient, now)
 	if err != nil {
 		return nil, fmt.Errorf("daemon: failed to initialize services: %w", err)
 	}
@@ -213,14 +219,19 @@ func buildRepositories(db *sql.DB) (*Repositories, error) {
 	if err != nil {
 		return nil, err
 	}
+	reminderRepo, err := storage.NewReminderRepository(db)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Repositories{
-		RegRepo:    regRepo,
-		RuleRepo:   ruleRepo,
-		ChatRepo:   chatRepo,
-		MsgRepo:    msgRepo,
-		ToolRepo:   toolRepo,
-		MemoryRepo: memoryRepo,
+		RegRepo:      regRepo,
+		RuleRepo:     ruleRepo,
+		ChatRepo:     chatRepo,
+		MsgRepo:      msgRepo,
+		ToolRepo:     toolRepo,
+		MemoryRepo:   memoryRepo,
+		ReminderRepo: reminderRepo,
 	}, nil
 }
 
@@ -263,7 +274,7 @@ func buildLLMClient() (llm.Client, error) {
 	})
 }
 
-func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error) {
+func buildServices(repos *Repositories, llmClient llm.Client, now func() time.Time) (*Services, error) {
 	evaluator := permission.NewEvaluator()
 
 	regSvc, err := service.NewRegistrationService(repos.RegRepo, repos.RuleRepo, evaluator)
@@ -287,6 +298,7 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 	}
 
 	memorySvc := service.NewMemoryService(repos.MemoryRepo)
+	reminders := service.NewReminderService(repos.ReminderRepo, now)
 	procSvc, err := service.NewProcessorService(repos.MsgRepo, repos.ChatRepo, repos.ToolRepo, repos.RegRepo, repos.RuleRepo, evaluator, llmClient, memorySvc)
 	if err != nil {
 		return nil, err
@@ -341,6 +353,7 @@ func buildServices(repos *Repositories, llmClient llm.Client) (*Services, error)
 		ToolSvc:      toolSvc,
 		ProcessorSvc: procSvc,
 		MemorySvc:    memorySvc,
+		ReminderSvc:  reminders,
 		Evaluator:    evaluator,
 	}, nil
 }
@@ -375,7 +388,8 @@ func registerHandlers(router *api.Router, services *Services) error {
 		return err
 	}
 	procHandler.RegisterRoutes(router)
-	api.NewMemoryHandler(services.MemorySvc).RegisterRoutes(router)
+	api.NewMemoryHandler(services.MemorySvc, services.RegSvc).RegisterRoutes(router)
+	api.RegisterReminderRoutes(router, services.RegSvc, services.ReminderSvc)
 
 	return nil
 }

@@ -43,6 +43,9 @@ func (c *ChatGPTClient) responsePayload(history []Message, definitions []tools.D
 
 	legacy := false
 	if c.fixture {
+		request.Include = []string{"reasoning.encrypted_content"}
+	}
+	if c.fixture && len(definitions) != 0 {
 		readTools := definitions
 		feedback := len(definitions) > 0 && definitions[len(definitions)-1].Name == tools.SuggestionName
 		if feedback {
@@ -64,7 +67,6 @@ func (c *ChatGPTClient) responsePayload(history []Message, definitions []tools.D
 		parallel := false
 		request.Parallel = &parallel
 		request.ToolChoice = "auto"
-		request.Include = []string{"reasoning.encrypted_content"}
 		if len(readTools) != 0 {
 			request.Tools = []any{fixtureNamespace(readTools)}
 		}
@@ -76,6 +78,7 @@ func (c *ChatGPTClient) responsePayload(history []Message, definitions []tools.D
 		}
 	}
 
+	replayed := false
 	for i := 0; i < len(history); i++ {
 		entry := history[i]
 		if c.fixture && entry.Role == RoleModel && len(entry.Parts) == 1 && entry.Parts[0].FunctionCall != nil {
@@ -87,6 +90,7 @@ func (c *ChatGPTClient) responsePayload(history []Message, definitions []tools.D
 				return nil, err
 			}
 			request.Input = append(request.Input, items...)
+			replayed = true
 			if legacy {
 				request.ToolChoice = "none"
 			}
@@ -99,6 +103,13 @@ func (c *ChatGPTClient) responsePayload(history []Message, definitions []tools.D
 			return nil, err
 		}
 		request.Input = append(request.Input, input)
+	}
+
+	if c.fixture && len(request.Tools) == 0 {
+		if !replayed {
+			return nil, errors.New("ChatGPT fixture has no authorized definitions")
+		}
+		request.ToolChoice = "none"
 	}
 
 	payload, err := json.Marshal(request)

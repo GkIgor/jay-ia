@@ -35,6 +35,7 @@ type MemoryEpisode struct {
 }
 
 type MemoryQuery struct {
+	ChatID     string
 	Category   string
 	Topic      string
 	Text       string
@@ -87,6 +88,12 @@ const memoryProjection = `
 	COALESCE(chat_id, ''), COALESCE(catalog.message_id, ''), COALESCE(sequence_no, 0)
 `
 
+const memoryChatScope = `
+	AND (catalog.chat_id IS NULL OR catalog.chat_id = ?)
+	AND EXISTS (SELECT 1 FROM chats
+		WHERE id = ? AND owner_registration_id = catalog.owner_id AND status != 3)
+`
+
 func (r *MemoryRepository) Search(ctx context.Context, owner string, q MemoryQuery) ([]MemoryEpisode, error) {
 	query := `SELECT ` + memoryProjection + ` FROM memory_catalog catalog
 		WHERE owner_id = ? AND reviewed = ?
@@ -96,11 +103,16 @@ func (r *MemoryRepository) Search(ctx context.Context, owner string, q MemoryQue
 		       OR instr(lower(topic), lower(?)) > 0 OR instr(lower(category), lower(?)) > 0)
 		  AND (? = '' OR recorded_at >= ?)
 		  AND (? = '' OR recorded_at <= ?)
-		  AND (? = '' OR (recorded_at, id) < (?, ?))
-		ORDER BY recorded_at DESC, id DESC LIMIT ?;`
-	rows, err := r.db.QueryContext(ctx, query, owner, q.Reviewed, q.Category, q.Category,
+		  AND (? = '' OR (recorded_at, id) < (?, ?))`
+	args := []any{owner, q.Reviewed, q.Category, q.Category,
 		q.Topic, q.Topic, q.Text, q.Text, q.Text, q.Text, q.From, q.From, q.To, q.To,
-		q.BeforeTime, q.BeforeTime, q.BeforeID, q.Limit)
+		q.BeforeTime, q.BeforeTime, q.BeforeID}
+	if q.ChatID != "" {
+		query += memoryChatScope
+		args = append(args, q.ChatID, q.ChatID)
+	}
+	query += ` ORDER BY recorded_at DESC, id DESC LIMIT ?;`
+	rows, err := r.db.QueryContext(ctx, query, append(args, q.Limit)...)
 	return readMemoryEpisodes(rows, err)
 }
 
@@ -131,14 +143,15 @@ func readMemoryEpisodes(rows *sql.Rows, err error) ([]MemoryEpisode, error) {
 	return episodes, rows.Err()
 }
 
-func (r *MemoryRepository) Open(ctx context.Context, owner, id string) (MemoryEpisode, string, error) {
-	query := `SELECT ` + memoryProjection + `,
-		CASE WHEN catalog.message_id IS NULL THEN
+const memorySourceText = `CASE WHEN catalog.message_id IS NULL THEN
 			(SELECT note FROM memory_episodes WHERE id = catalog.id)
 		ELSE
 			(SELECT content FROM messages WHERE id = catalog.message_id)
-		END
-		FROM memory_catalog catalog WHERE owner_id = ? AND id = ?;`
+		END`
+
+func (r *MemoryRepository) Open(ctx context.Context, owner, id string) (MemoryEpisode, string, error) {
+	query := `SELECT ` + memoryProjection + `, ` + memorySourceText +
+		` FROM memory_catalog catalog WHERE owner_id = ? AND id = ?;`
 	var episode MemoryEpisode
 	var text string
 	err := r.db.QueryRowContext(ctx, query, owner, id).Scan(append(memoryFields(&episode), &text)...)
@@ -146,6 +159,17 @@ func (r *MemoryRepository) Open(ctx context.Context, owner, id string) (MemoryEp
 		err = ErrNotFound
 	}
 	return episode, text, err
+}
+
+func (r *MemoryRepository) ReadChatExcerpt(ctx context.Context, owner, chatID, id string, limit int) (string, error) {
+	query := `SELECT substr(` + memorySourceText + `, 1, ?)
+		FROM memory_catalog catalog WHERE owner_id = ? AND id = ? AND reviewed = 1` + memoryChatScope
+	var excerpt string
+	err := r.db.QueryRowContext(ctx, query, limit, owner, id, chatID, chatID).Scan(&excerpt)
+	if err == sql.ErrNoRows {
+		return "", ErrNotFound
+	}
+	return excerpt, err
 }
 
 func (r *MemoryRepository) Approve(ctx context.Context, owner, id string) error {

@@ -41,12 +41,12 @@ func TestMigrationEngine_Run(t *testing.T) {
 	if err != nil {
 		t.Fatalf("falha ao consultar CurrentVersion: %v", err)
 	}
-	if version != 3 {
-		t.Fatalf("expected schema version 3, got %d", version)
+	if version != 4 {
+		t.Fatalf("expected schema version 4, got %d", version)
 	}
 
 	expectedTables := []string{
-		"registrations", "shared_rules", "chats", "messages", "tools", "voice_sessions", "memory_episodes", "memory_index_opt_in",
+		"registrations", "shared_rules", "chats", "messages", "tools", "voice_sessions", "memory_episodes", "memory_index_opt_in", "reminders",
 	}
 	db := engine.DB()
 	for _, table := range expectedTables {
@@ -61,7 +61,7 @@ func TestMigrationEngine_Run(t *testing.T) {
 
 	expectedIndexes := []string{
 		"idx_shared_rules_reg", "idx_chats_owner", "idx_messages_chat_seq",
-		"idx_tools_reg", "idx_voice_sessions_chat",
+		"idx_tools_reg", "idx_voice_sessions_chat", "reminders_owner_schedule", "reminders_open_identity",
 	}
 	for _, idx := range expectedIndexes {
 		var name string
@@ -94,8 +94,8 @@ func TestMigrationEngine_Idempotency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("falha ao consultar CurrentVersion: %v", err)
 	}
-	if version != 3 {
-		t.Fatalf("expected schema version 3, got %d", version)
+	if version != 4 {
+		t.Fatalf("expected schema version 4, got %d", version)
 	}
 }
 

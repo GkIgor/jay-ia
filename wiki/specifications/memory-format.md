@@ -118,3 +118,17 @@ An authorized generation request sends those excerpts and identifiers to the con
 | 556 Set inference consent | `enabled` | Success envelope |
 
 The IPC and storage tests cover restart, migration without backfill, stable pagination, time filtering, exact reference selection, review and approval, cross-owner isolation, source invalidation, opt-out, bounded capture, and the data delivered to a local test provider with and without consent. Retention policy, semantic grouping, and broader Planner-driven selection remain open.
+
+### Local memory tools
+
+The owner can invoke these operations through the local CLI and Unix socket. The fixed IPC routes check the active registration and call typed memory service methods directly. SQLite enforces the owner and source scope at search and again at read. The existing local IPC trust model still applies.
+
+| Tool | Local request | Result |
+| --- | --- | --- |
+| `memory.search` | 557, `jay memory search CHAT_ID` with optional `--topic`, `--query`, `--from`, `--to`, `--limit` and `--before` | Up to 10 approved catalog entries with 160-character excerpts, opaque episode references and an optional next cursor. |
+| `memory.read` | 558, `jay memory read CHAT_ID REFERENCE` | Up to 512 characters from the exact authorized source. |
+| `memory.save` | 550, `jay memory save CATEGORY TOPIC` with note text on standard input | The existing explicit note operation. |
+
+Search and read require a chat owned by the active registration. They include approved episodes from that chat and explicit notes owned by the registration. Indexed history from other chats, pending candidates, revoked sources, and other owners' records are outside the scope. Search output omits underlying chat and message identifiers. Search and read use the existing catalog and never save data.
+
+The local tools are absent from model requests. The current inference workflow has no trusted per-action confirmation for a model-proposed save. A local client can still explicitly save a note via request 550. The separate owner opt-in for the existing automatic inference excerpts follows the policy above.

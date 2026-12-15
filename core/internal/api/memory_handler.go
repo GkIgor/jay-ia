@@ -9,33 +9,24 @@ import (
 )
 
 type MemoryHandler struct {
-	service *service.MemoryService
+	service       *service.MemoryService
+	registrations *service.RegistrationService
 }
 
-func NewMemoryHandler(svc *service.MemoryService) *MemoryHandler {
-	return &MemoryHandler{service: svc}
+func NewMemoryHandler(svc *service.MemoryService, registrations *service.RegistrationService) *MemoryHandler {
+	return &MemoryHandler{service: svc, registrations: registrations}
 }
 
 func (h *MemoryHandler) RegisterRoutes(router *Router) {
-	router.Register(ipc.MsgSaveMemory, h.save)
+	registerOwnerOperation(router, h.registrations, ipc.MsgSaveMemory, h.service.Save)
+	registerOwnerOperation(router, h.registrations, ipc.MsgSearchChatMemory, h.service.SearchChat)
+	registerOwnerOperation(router, h.registrations, ipc.MsgReadChatMemory, h.service.ReadChat)
 	router.Register(ipc.MsgSearchMemory, h.search)
 	router.Register(ipc.MsgOpenMemory, h.open)
 	router.Register(ipc.MsgForgetMemory, h.forget)
 	router.Register(ipc.MsgSetMemoryIndex, h.setIndex)
 	router.Register(ipc.MsgApproveMemory, h.approve)
 	router.Register(ipc.MsgSetMemoryInference, h.setInference)
-}
-
-func (h *MemoryHandler) save(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {
-	var payload ipc.SaveMemoryRequest
-	if err := ipc.UnmarshalPayload(req.Payload, &payload); err != nil {
-		return nil, err
-	}
-	episode, err := h.service.Save(ctx, req.ClientID, payload)
-	if err != nil {
-		return nil, err
-	}
-	return ipc.NewResponseEnvelope(req.RequestID, req.Type, episode)
 }
 
 func (h *MemoryHandler) search(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {

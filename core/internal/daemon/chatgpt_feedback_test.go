@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/GkIgor/jay-ia/core/internal/llm"
+	"github.com/GkIgor/jay-ia/core/internal/storage"
 	"github.com/GkIgor/jay-ia/core/internal/tools"
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
@@ -48,16 +49,19 @@ func TestChatGPTFeedbackPersistsAndDeduplicatesAfterRestart(t *testing.T) {
 	t.Setenv("JAY_CHATGPT_FIXTURE_OWNER", "")
 	var requests atomic.Int32
 	provider := newFeedbackProvider(t, func(w http.ResponseWriter, body suggestionRequest) {
-		validateFeedbackDefinition(t, body)
 		switch requests.Add(1) {
 		case 1:
+			validateFeedbackDefinition(t, body)
 			writeSuggestionCall(w, "call_suggestion", feedbackArgs)
 		case 2:
+			checkFeedbackFinalRequest(t, body)
 			checkFeedbackOutput(t, body, tools.SuggestionRecorded)
 			writeProjectFinal(w, "Suggestion recorded. Here is the outline.")
 		case 3:
+			validateFeedbackDefinition(t, body)
 			writeSuggestionCall(w, "call_suggestion", `{"benefit":"Reduce_Latency","purpose":"repeated_formatting","subject":" Markdown ","operation":"OUTLINE"}`)
 		case 4:
+			checkFeedbackFinalRequest(t, body)
 			checkFeedbackOutput(t, body, tools.SuggestionDuplicate)
 			writeProjectFinal(w, "Existing suggestion found. Here is the outline.")
 		default:
@@ -111,12 +115,14 @@ func TestChatGPTFeedbackNoWriteAndFailureRecovery(t *testing.T) {
 		optIn        string
 		args         string
 		storeFailure bool
+		status       storage.RegistrationStatus
 		wantRequests int32
 		wantError    bool
 	}{
 		{name: "no call", requester: feedbackOwner, optIn: feedbackOwner, wantRequests: 1},
 		{name: "wrong owner", requester: "other_owner", optIn: feedbackOwner, args: feedbackArgs, wantRequests: 1, wantError: true},
 		{name: "disabled", requester: feedbackOwner, args: feedbackArgs, wantRequests: 1, wantError: true},
+		{name: "suspended owner", requester: feedbackOwner, optIn: feedbackOwner, status: storage.RegistrationSuspended, wantRequests: 1},
 		{name: "malformed contents", requester: feedbackOwner, optIn: feedbackOwner, args: `{"operation":"outline","subject":"private_payload","purpose":"repeated_formatting","benefit":"reduce_latency"}`, wantRequests: 2},
 		{name: "store failure", requester: feedbackOwner, optIn: feedbackOwner, args: feedbackArgs, storeFailure: true, wantRequests: 2},
 	} {
@@ -137,18 +143,20 @@ func TestChatGPTFeedbackNoWriteAndFailureRecovery(t *testing.T) {
 			const answer = "The main answer is available."
 			var requests atomic.Int32
 			provider := newFeedbackProvider(t, func(w http.ResponseWriter, body suggestionRequest) {
-				if tc.wantError {
-					if len(body.Tools) != 0 {
-						t.Error("feedback definition was advertised without authorization")
+				if requests.Add(1) == 1 {
+					if tc.wantError || tc.status != 0 {
+						if len(body.Tools) != 0 {
+							t.Error("feedback definition was advertised without authorization")
+						}
+					} else {
+						validateFeedbackDefinition(t, body)
+					}
+					if tc.args != "" {
+						writeSuggestionCall(w, "call_suggestion", tc.args)
+						return
 					}
 				} else {
-					validateFeedbackDefinition(t, body)
-				}
-				if requests.Add(1) == 1 && tc.args != "" {
-					writeSuggestionCall(w, "call_suggestion", tc.args)
-					return
-				}
-				if tc.args != "" {
+					checkFeedbackFinalRequest(t, body)
 					checkFeedbackOutput(t, body, tools.SuggestionUnavailable)
 				}
 				writeProjectFinal(w, answer)
@@ -157,6 +165,9 @@ func TestChatGPTFeedbackNoWriteAndFailureRecovery(t *testing.T) {
 			client := dialIPCTestClient(t, socket, tc.requester)
 			chat := client.createChat("Synthetic feedback behavior")
 			startFeedbackChat(client, chat)
+			if tc.status != 0 {
+				client.call(ipc.MsgUpdateRegistration, ipc.UpdateRegistrationRequest{Status: int(tc.status)}, nil)
+			}
 			if tc.wantError {
 				client.send(ipc.MsgProcessChat, ipc.ProcessChatRequest{ChatID: chat})
 				var response ipc.ResponseEnvelope
@@ -239,6 +250,13 @@ func checkFeedbackOutput(t *testing.T, body suggestionRequest, expected string) 
 	}
 }
 
+func checkFeedbackFinalRequest(t *testing.T, body suggestionRequest) {
+	t.Helper()
+	if len(body.Tools) != 0 || body.Choice != "none" || body.Parallel != nil {
+		t.Error("final inference offered tools after the request budget was exhausted")
+	}
+}
+
 func startFeedbackChat(client *ipcTestClient, chat string) {
 	client.t.Helper()
 	client.call(ipc.MsgCreateMessage, ipc.CreateMessageRequest{ChatID: chat, Content: "Synthetic request for a Markdown outline."}, nil)
@@ -274,11 +292,21 @@ func TestChatGPTFeedbackWithProjectReadsKeepsRequestLimit(t *testing.T) {
 			t.Setenv("XDG_DATA_HOME", data)
 			var calls atomic.Int32
 			provider := newFeedbackProvider(t, func(w http.ResponseWriter, body suggestionRequest) {
-				if len(body.Tools) != 2 || body.Tools[0].Name != tools.ReadOnlyFixtureNamespace ||
-					body.Tools[1].Name != tools.SuggestionNamespace || body.Choice != "auto" {
-					t.Error("project run did not advertise both authorized namespaces")
+				step := calls.Add(1)
+				switch {
+				case step <= 2:
+					if len(body.Tools) != 2 || body.Tools[0].Name != tools.ReadOnlyFixtureNamespace ||
+						body.Tools[1].Name != tools.SuggestionNamespace || body.Choice != "auto" {
+						t.Error("project run did not advertise both authorized namespaces")
+					}
+				case step == 3 && tc.limit == "3":
+					if len(body.Tools) != 1 || body.Tools[0].Name != tools.ReadOnlyFixtureNamespace || body.Choice != "auto" {
+						t.Error("project run did not retain only the available read tools")
+					}
+				default:
+					checkFeedbackFinalRequest(t, body)
 				}
-				switch calls.Add(1) {
+				switch step {
 				case 1:
 					writeProjectCall(w, tools.FixtureLookupFunction, "call_lookup", `{"name":"aurora"}`)
 				case 2:

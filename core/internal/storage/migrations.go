@@ -22,7 +22,7 @@ func (m *MigrationEngine) Run() error {
 		return fmt.Errorf("storage: failed to read schema version: %w", err)
 	}
 
-	for i, statements := range [][]string{migrationV1DDLs, migrationV2DDLs, migrationV3DDLs} {
+	for i, statements := range [][]string{migrationV1DDLs, migrationV2DDLs, migrationV3DDLs, migrationV4DDLs} {
 		next := i + 1
 		if next > version {
 			if err := m.apply(next, statements); err != nil {

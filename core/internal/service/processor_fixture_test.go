@@ -103,4 +103,17 @@ func TestReadOnlyFixtureDenialsNeverReachToolBus(t *testing.T) {
 	if counted.calls != 1 {
 		t.Fatalf("expected one call for the active owner, got %d", counted.calls)
 	}
+
+	if err := catalog.UpdateStatus(tools.ReadOnlyFixtureID, storage.ToolDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if got := processor.continuationToolDefinitions("owner", chat.ID, definitions, false); len(got) != 0 {
+		t.Fatalf("disabled tool offered for continuation: %+v", got)
+	}
+	if _, err := processor.completeFixture(ctx, client, "owner", chat, nil, definitions, &llm.Response{FunctionCalls: []llm.FunctionCall{valid}}); !errors.Is(err, ErrToolExecutionUnavailable) {
+		t.Fatalf("disabled tool dispatch result: %v", err)
+	}
+	if counted.calls != 1 {
+		t.Fatal("disabled tool reached the executor")
+	}
 }

@@ -47,10 +47,7 @@ func TestChatGPTNativeFixtureRoundTripIPC(t *testing.T) {
 		}
 		if r.Method != http.MethodPost || r.URL.Path != "/v1/responses" ||
 			body.Model != llm.DefaultChatGPTModel || r.Header.Get("Authorization") != "Bearer fixture-session" ||
-			body.Store == nil || *body.Store || !body.Stream || body.Parallel == nil || *body.Parallel ||
-			len(body.Tools) != 1 || body.Tools[0].Type != "namespace" || body.Tools[0].Name != tools.ReadOnlyFixtureNamespace ||
-			len(body.Tools[0].Tools) != 1 || body.Tools[0].Tools[0].Name != tools.ReadOnlyFixtureFunction ||
-			!body.Tools[0].Tools[0].Strict || len(body.Include) != 1 || len(body.Input) == 0 ||
+			body.Store == nil || *body.Store || !body.Stream || len(body.Include) != 1 || len(body.Input) == 0 ||
 			!strings.Contains(string(body.Input[0]), userPrompt) {
 			t.Error("unexpected Responses fixture request")
 			http.Error(w, "bad request", 400)
@@ -60,12 +57,15 @@ func TestChatGPTNativeFixtureRoundTripIPC(t *testing.T) {
 		w.Header()["Content-Type"] = nil
 		switch requests.Add(1) {
 		case 1:
-			if body.ToolChoice != "required" || len(body.Input) != 1 {
-				t.Error("initial inference sent data besides the chat turn")
+			if body.ToolChoice != "required" || len(body.Input) != 1 || body.Parallel == nil || *body.Parallel ||
+				len(body.Tools) != 1 || body.Tools[0].Type != "namespace" || body.Tools[0].Name != tools.ReadOnlyFixtureNamespace ||
+				len(body.Tools[0].Tools) != 1 || body.Tools[0].Tools[0].Name != tools.ReadOnlyFixtureFunction ||
+				!body.Tools[0].Tools[0].Strict {
+				t.Error("initial inference did not offer only the marker fixture")
 			}
 			fmt.Fprintf(w, "data: %s\n\n", firstTerminal)
 		case 2:
-			if body.ToolChoice != "none" || len(body.Input) != 4 ||
+			if body.ToolChoice != "none" || len(body.Tools) != 0 || body.Parallel != nil || len(body.Input) != 4 ||
 				string(body.Input[1]) != reasoningItem || string(body.Input[2]) != callItem {
 				t.Error("continuation did not replay the full history and completed function call")
 				http.Error(w, "bad continuation", 400)
