@@ -21,11 +21,11 @@ type Reminder struct {
 	ID          string
 	Label       string
 	ScheduledAt string
-	DueMarkedAt *int64
+	DueEpoch    int64
 	CanceledAt  *int64
 }
 
-const reminderFields = "id, label, scheduled_at, due_marked_at, canceled_at"
+const reminderFields = "id, label, scheduled_at, due_epoch, canceled_at"
 
 const activeReminderOwner = `EXISTS (
 	SELECT 1 FROM registrations WHERE id = reminders.owner_id AND status = 1
@@ -40,36 +40,16 @@ func (r *ReminderRepository) Create(ctx context.Context, owner, id, label, sched
 	return scanReminder(r.db.QueryRowContext(ctx, query, id, label, scheduledAt, due, owner))
 }
 
-func (r *ReminderRepository) List(ctx context.Context, owner, after string, now int64, limit int) ([]Reminder, error) {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-
-	const markDue = `UPDATE reminders SET due_marked_at = ?
-		WHERE owner_id = ? AND due_epoch <= ? AND due_marked_at IS NULL AND canceled_at IS NULL
-		AND ` + activeReminderOwner
-	if _, err := tx.ExecContext(ctx, markDue, now, owner, now); err != nil {
-		return nil, err
-	}
-
+func (r *ReminderRepository) List(ctx context.Context, owner, after string, limit int) ([]Reminder, error) {
 	query := `SELECT ` + reminderFields + ` FROM reminders
 		WHERE owner_id = ? AND ` + activeReminderOwner + `
 		  AND (? = '' OR (due_epoch, id) > (SELECT due_epoch, id FROM reminders WHERE owner_id = ? AND id = ?))
 		ORDER BY due_epoch, id LIMIT ?`
-	rows, err := tx.QueryContext(ctx, query, owner, after, owner, after, limit)
+	rows, err := r.db.QueryContext(ctx, query, owner, after, owner, after, limit)
 	if err != nil {
 		return nil, err
 	}
-	reminders, err := readReminders(rows)
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return reminders, nil
+	return readReminders(rows)
 }
 
 func (r *ReminderRepository) Cancel(ctx context.Context, owner, id string, now int64) (Reminder, error) {
@@ -93,7 +73,7 @@ func readReminders(rows *sql.Rows) ([]Reminder, error) {
 
 func scanReminder(row interface{ Scan(...any) error }) (Reminder, error) {
 	var reminder Reminder
-	err := row.Scan(&reminder.ID, &reminder.Label, &reminder.ScheduledAt, &reminder.DueMarkedAt, &reminder.CanceledAt)
+	err := row.Scan(&reminder.ID, &reminder.Label, &reminder.ScheduledAt, &reminder.DueEpoch, &reminder.CanceledAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Reminder{}, ErrNotFound
 	}

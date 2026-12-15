@@ -65,7 +65,7 @@ func (s *ReminderService) create(ctx context.Context, owner string, request ipc.
 	if err != nil {
 		return ipc.Reminder{}, err
 	}
-	return reminderDTO(reminder), nil
+	return reminderDTO(reminder, s.now().Unix()), nil
 }
 
 func (s *ReminderService) list(ctx context.Context, owner string, request ipc.ListRemindersRequest) (ipc.ListRemindersResponse, error) {
@@ -76,13 +76,14 @@ func (s *ReminderService) list(ctx context.Context, owner string, request ipc.Li
 	if limit == 0 {
 		limit = 20
 	}
-	rows, err := s.repo.List(ctx, owner, request.After, s.now().Unix(), limit+1)
+	now := s.now().Unix()
+	rows, err := s.repo.List(ctx, owner, request.After, limit+1)
 	if err != nil {
 		return ipc.ListRemindersResponse{}, err
 	}
 	response := ipc.ListRemindersResponse{Reminders: make([]ipc.Reminder, 0, min(len(rows), limit))}
 	for _, reminder := range rows[:min(len(rows), limit)] {
-		response.Reminders = append(response.Reminders, reminderDTO(reminder))
+		response.Reminders = append(response.Reminders, reminderDTO(reminder, now))
 	}
 	if len(rows) > limit {
 		response.Next = rows[limit-1].ID
@@ -94,11 +95,12 @@ func (s *ReminderService) cancel(ctx context.Context, owner string, request ipc.
 	if !validReminderID(request.ID) {
 		return ipc.Reminder{}, storage.ErrInvalidArgument
 	}
-	reminder, err := s.repo.Cancel(ctx, owner, request.ID, s.now().Unix())
+	now := s.now().Unix()
+	reminder, err := s.repo.Cancel(ctx, owner, request.ID, now)
 	if err != nil {
 		return ipc.Reminder{}, err
 	}
-	return reminderDTO(reminder), nil
+	return reminderDTO(reminder, now), nil
 }
 
 func validReminderID(id string) bool {
@@ -106,17 +108,21 @@ func validReminderID(id string) bool {
 	return err == nil && parsed.String() == id
 }
 
-func reminderDTO(row storage.Reminder) ipc.Reminder {
+func reminderDTO(row storage.Reminder, now int64) ipc.Reminder {
 	response := ipc.Reminder{
 		ID: row.ID, Label: row.Label, ScheduledAt: row.ScheduledAt, Status: ipc.ReminderPending,
 	}
-	if row.DueMarkedAt != nil {
-		response.Status = ipc.ReminderDue
-		response.DueSince = time.Unix(*row.DueMarkedAt, 0).UTC().Format(time.RFC3339)
-	}
+	asOf := now
 	if row.CanceledAt != nil {
+		asOf = *row.CanceledAt
 		response.Status = ipc.ReminderCanceled
-		response.CanceledAt = time.Unix(*row.CanceledAt, 0).UTC().Format(time.RFC3339)
+		response.CanceledAt = time.Unix(asOf, 0).UTC().Format(time.RFC3339)
+	}
+	if row.DueEpoch <= asOf {
+		response.DueSince = time.Unix(row.DueEpoch, 0).UTC().Format(time.RFC3339)
+		if response.Status == ipc.ReminderPending {
+			response.Status = ipc.ReminderDue
+		}
 	}
 	return response
 }
