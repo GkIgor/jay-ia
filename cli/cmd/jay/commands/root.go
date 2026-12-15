@@ -35,5 +35,6 @@ func init() {
 	rootCmd.AddCommand(newProcessCmd())
 	rootCmd.AddCommand(newToolCmd())
 	rootCmd.AddCommand(newMemoryCmd())
+	rootCmd.AddCommand(newReminderCmd())
 	rootCmd.AddCommand(newChatGPTCmd())
 }

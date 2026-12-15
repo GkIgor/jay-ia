@@ -40,6 +40,7 @@ Protocol, API, and storage contracts. Use [IPC v1](specifications/sqlite-protoco
 - [`specifications/frontend-api.md`](specifications/frontend-api.md)
 - [`specifications/handler-conventions.md`](specifications/handler-conventions.md)
 - [`specifications/ipc.md`](specifications/ipc.md)
+- [`specifications/local-reminders.md`](specifications/local-reminders.md)
 - [`specifications/memory-format.md`](specifications/memory-format.md)
 - [`specifications/plugin-api.md`](specifications/plugin-api.md)
 - [`specifications/sqlite-chat-processor-task-15.md`](specifications/sqlite-chat-processor-task-15.md)

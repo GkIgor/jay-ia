@@ -120,8 +120,13 @@ func (f providerFunc) GenerateContent(ctx context.Context, _ []llm.Message, _ []
 
 func startIPCDaemon(t *testing.T, runtimeDir string, provider llm.Client) (*Daemon, string) {
 	t.Helper()
+	return startIPCDaemonWithClock(t, runtimeDir, provider, time.Now)
+}
+
+func startIPCDaemonWithClock(t *testing.T, runtimeDir string, provider llm.Client, now func() time.Time) (*Daemon, string) {
+	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
-	d, err := newDaemon(filepath.Join(runtimeDir, "jay.db"), func() (llm.Client, error) { return provider, nil })
+	d, err := newDaemonWithClock(filepath.Join(runtimeDir, "jay.db"), func() (llm.Client, error) { return provider, nil }, now)
 	if err != nil {
 		t.Fatal(err)
 	}
