@@ -8,7 +8,12 @@ import (
 	"github.com/GkIgor/jay-ia/sdk/ipc"
 )
 
-func registerOwnerOperation[Input, Output any](router *Router, registrations *service.RegistrationService, kind ipc.MessageType, run func(context.Context, string, Input) (Output, error)) {
+func registerOwnerOperation[Input, Output any](
+	router *Router,
+	registrations *service.RegistrationService,
+	kind ipc.MessageType,
+	run func(context.Context, string, Input) (Output, error),
+) {
 	router.Register(kind, func(ctx context.Context, req *ipc.RequestEnvelope) (*ipc.ResponseEnvelope, error) {
 		var input Input
 		if err := ipc.UnmarshalPayload(req.Payload, &input); err != nil {
